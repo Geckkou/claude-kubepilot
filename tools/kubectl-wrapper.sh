@@ -33,83 +33,142 @@ is_blocked() {
   return 1
 }
 
-select_context() {
-  local contexts=() ctx_files=() ctx_groups=()
+# -----------------------------------------------------------------------------
+# Função interna: enumera todos os contextos disponíveis nas pastas declaradas
+# em clusters.conf e preenche os arrays globais CONTEXTS, CTX_FILES, CTX_GROUPS.
+# Usada por --list-contexts e --use-context para não duplicar a lógica de busca.
+# -----------------------------------------------------------------------------
+enumerate_contexts() {
+  CONTEXTS=(); CTX_FILES=(); CTX_GROUPS=()
 
-  echo ""
-  echo "Carregando clusters de: config/clusters.conf"
-  echo ""
-
-  # Itera sobre cada grupo declarado no clusters.conf
   for entry in "${CLUSTER_GROUPS[@]}"; do
     local group_name="${entry%%|*}"
     local group_dir="${entry##*|}"
 
     if [ ! -d "$group_dir" ]; then
-      echo "  [aviso] Pasta não encontrada: $group_dir — pulando."
+      echo "[aviso] Pasta não encontrada: $group_dir — pulando." >&2
       continue
     fi
 
-    # Coleta todos os kubeconfigs válidos dentro da pasta do grupo
     while IFS= read -r -d '' f; do
       grep -q "kind: Config" "$f" 2>/dev/null || continue
       while IFS= read -r ctx; do
         [ -z "$ctx" ] && continue
-        contexts+=("$ctx")
-        ctx_files+=("$f")
-        ctx_groups+=("$group_name")
+        CONTEXTS+=("$ctx")
+        CTX_FILES+=("$f")
+        CTX_GROUPS+=("$group_name")
       done < <(KUBECONFIG="$f" kubectl config get-contexts -o name 2>/dev/null)
     done < <(find "$group_dir" -type f -print0 2>/dev/null)
   done
 
-  [ ${#contexts[@]} -eq 0 ] && { echo "Nenhum contexto encontrado. Verifique config/clusters.conf."; exit 1; }
+  if [ ${#CONTEXTS[@]} -eq 0 ]; then
+    echo "Nenhum contexto encontrado. Verifique config/clusters.conf." >&2
+    exit 1
+  fi
+}
 
-  # Exibe menu agrupado por cluster
+# -----------------------------------------------------------------------------
+# --list-contexts
+# Emite JSON com todos os contextos disponíveis, agrupados.
+# Não faz prompt — projetado para ser chamado pelo orquestrador Claude Code,
+# que apresenta a lista ao usuário e obtém a resposta via chat.
+#
+# Saída: { "total": N, "contexts": [ { "index", "name", "group", "file" }, ... ] }
+# -----------------------------------------------------------------------------
+list_contexts() {
+  enumerate_contexts
+
+  python3 - "${CONTEXTS[@]}" "${CTX_FILES[@]}" "${CTX_GROUPS[@]}" \
+            "${#CONTEXTS[@]}" << 'PYEOF'
+import json, sys
+
+args  = sys.argv[1:]
+n     = int(args[-1])
+names  = args[:n]
+files  = args[n:2*n]
+groups = args[2*n:3*n]
+
+contexts = [
+    {"index": i + 1, "name": names[i], "group": groups[i], "file": files[i]}
+    for i in range(n)
+]
+print(json.dumps({"total": n, "contexts": contexts}, ensure_ascii=False, indent=2))
+PYEOF
+}
+
+# -----------------------------------------------------------------------------
+# --use-context <N>
+# Aplica o contexto de índice N (1-based), valida conectividade e salva em
+# /tmp/k8s-skill-context.sh para uso nas etapas seguintes.
+#
+# Saída: { "status": "ok|error", "context", "group", "file", "nodes", "message" }
+# -----------------------------------------------------------------------------
+use_context() {
+  local choice="${1:-}"
+
+  enumerate_contexts
+  local total=${#CONTEXTS[@]}
+
+  if ! [[ "$choice" =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt "$total" ]; then
+    python3 -c "import json,sys; print(json.dumps({'status':'error','message':f'Índice inválido: {sys.argv[1]} (1-{sys.argv[2]})'}))" \
+      "$choice" "$total"
+    exit 1
+  fi
+
+  local idx=$(( choice - 1 ))
+  local sel_ctx="${CONTEXTS[$idx]}"
+  local sel_cfg="${CTX_FILES[$idx]}"
+  local sel_group="${CTX_GROUPS[$idx]}"
+
+  export KUBECONFIG="$sel_cfg"
+  kubectl config use-context "$sel_ctx" > /dev/null 2>&1
+
+  local nodes_out exit_code=0
+  nodes_out=$(kubectl get nodes --no-headers --request-timeout=10s 2>&1) || exit_code=$?
+
+  if [ "$exit_code" -ne 0 ]; then
+    python3 -c "
+import json,sys
+print(json.dumps({'status':'error','context':sys.argv[1],'group':sys.argv[2],
+                  'message':'Falha ao conectar — verifique credenciais AWS (aws sso login). Erro: '+sys.argv[3]}))" \
+      "$sel_ctx" "$sel_group" "$nodes_out"
+    exit 1
+  fi
+
+  local n; n=$(echo "$nodes_out" | wc -l | tr -d ' ')
+
+  log_audit "CONTEXT_SELECTED group='$sel_group' ctx=$sel_ctx cfg=$sel_cfg nodes=$n"
+  {
+    echo "export KUBECONFIG='$sel_cfg'"
+    echo "export K8S_SELECTED_CONTEXT='$sel_ctx'"
+    echo "export K8S_SELECTED_GROUP='$sel_group'"
+  } > /tmp/k8s-skill-context.sh
+
+  python3 -c "
+import json,sys
+print(json.dumps({'status':'ok','context':sys.argv[1],'group':sys.argv[2],
+                  'file':sys.argv[3],'nodes':int(sys.argv[4])}))" \
+    "$sel_ctx" "$sel_group" "$sel_cfg" "$n"
+}
+
+# --select-context mantido como fallback para uso direto no terminal
+select_context() {
+  enumerate_contexts
+  local total=${#CONTEXTS[@]}
+
+  echo ""
   echo "Clusters disponíveis:"
   echo "══════════════════════════════════════════════════════════════════════"
   local prev_group=""
-  for i in "${!contexts[@]}"; do
-    if [ "${ctx_groups[$i]}" != "$prev_group" ]; then
-      echo ""
-      echo "  ▸ ${ctx_groups[$i]}"
-      prev_group="${ctx_groups[$i]}"
+  for i in "${!CONTEXTS[@]}"; do
+    if [ "${CTX_GROUPS[$i]}" != "$prev_group" ]; then
+      echo ""; echo "  ▸ ${CTX_GROUPS[$i]}"; prev_group="${CTX_GROUPS[$i]}"
     fi
-    # Extrai nome curto do arquivo kubeconfig para exibição
-    local cfg_name
-    cfg_name=$(basename "${ctx_files[$i]}")
-    printf "      [%d] %s\n" "$((i+1))" "${contexts[$i]}"
+    printf "      [%d] %s\n" "$((i+1))" "${CONTEXTS[$i]}"
   done
-  echo ""
-  echo "══════════════════════════════════════════════════════════════════════"
-  echo ""
-  read -rp "Qual contexto usar? [1-${#contexts[@]}]: " choice
-
-  if ! [[ "$choice" =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt "${#contexts[@]}" ]; then
-    echo "Opção inválida."; exit 1
-  fi
-
-  local sel_ctx="${contexts[$((choice-1))]}"
-  local sel_cfg="${ctx_files[$((choice-1))]}"
-  local sel_group="${ctx_groups[$((choice-1))]}"
-  export KUBECONFIG="$sel_cfg"
-  kubectl config use-context "$sel_ctx" > /dev/null
-
-  echo ""
-  echo "Grupo    : $sel_group"
-  echo "Contexto : $sel_ctx"
-  echo "Config   : $sel_cfg"
-  echo ""
-  echo "Validando acesso ao cluster..."
-  kubectl get nodes --request-timeout=10s > /dev/null 2>&1 \
-    || { echo "Falha ao conectar — verifique credenciais AWS (aws sso login --profile <profile>)."; exit 1; }
-
-  local n; n=$(kubectl get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')
-  echo "Cluster ok — $n node(s) encontrado(s)."
-
-  log_audit "CONTEXT_SELECTED group='$sel_group' ctx=$sel_ctx cfg=$sel_cfg nodes=$n"
-  echo "export KUBECONFIG='$sel_cfg'" > /tmp/k8s-skill-context.sh
-  echo "export K8S_SELECTED_CONTEXT='$sel_ctx'" >> /tmp/k8s-skill-context.sh
-  echo "export K8S_SELECTED_GROUP='$sel_group'" >> /tmp/k8s-skill-context.sh
+  echo ""; echo "══════════════════════════════════════════════════════════════════════"; echo ""
+  read -rp "Qual contexto usar? [1-$total]: " choice
+  use_context "$choice"
 }
 
 run_kubectl() {
@@ -165,9 +224,11 @@ print(json.dumps({
 }
 
 case "${1:-}" in
-  --select-context) select_context ;;
-  --audit-log) cat "$AUDIT_LOG" 2>/dev/null || echo "Nenhum log encontrado." ;;
-  --json) shift; run_kubectl_json "$@" ;;
-  "") echo "Uso: kubectl-wrapper.sh --select-context | --audit-log | --json <cmd> | <cmd kubectl>"; exit 1 ;;
-  *) run_kubectl "$@" ;;
+  --list-contexts)  list_contexts ;;
+  --use-context)    use_context "${2:-}" ;;
+  --select-context) select_context ;;          # fallback interativo (terminal direto)
+  --audit-log)      cat "$AUDIT_LOG" 2>/dev/null || echo "Nenhum log encontrado." ;;
+  --json)           shift; run_kubectl_json "$@" ;;
+  "")               echo "Uso: kubectl-wrapper.sh --list-contexts | --use-context <N> | --select-context | --audit-log | --json <cmd> | <cmd kubectl>"; exit 1 ;;
+  *)                run_kubectl "$@" ;;
 esac

@@ -27,17 +27,42 @@ mais uma notificação no Discord ao final.
 
 ### ETAPA 0 — Seleção de kubeconfig (sempre primeira)
 
+Execute em duas etapas — sem `read` interativo no bash:
+
+**Etapa 0a — lista os contextos disponíveis:**
 ```bash
-bash tools/kubectl-wrapper.sh --select-context
+bash tools/kubectl-wrapper.sh --list-contexts
+```
+Retorna JSON: `{ "total": N, "contexts": [ { "index", "name", "group", "file" }, ... ] }`
+
+**Etapa 0b — apresente ao usuário e aguarde resposta no chat:**
+
+Formate a lista assim e exiba:
+```
+Clusters disponíveis:
+══════════════════════════════════════════════════════════════════════
+  ▸ <group>
+      [1] <context-name>
+      [2] <context-name>
+  ▸ <group2>
+      [3] <context-name>
+══════════════════════════════════════════════════════════════════════
+Qual contexto deseja usar? Digite o número:
 ```
 
-O wrapper irá:
-1. Ler todos os arquivos kubeconfig do `KUBECONFIG_DIR`
-2. Listar os contextos disponíveis com cluster e região
-3. Perguntar ao usuário qual contexto usar
-4. Exportar `KUBECONFIG` e validar acesso com `kubectl get nodes`
+Aguarde o usuário responder com o número no chat.
 
-**Se a validação falhar → interromper e reportar o erro. Não prosseguir.**
+**Etapa 0c — aplica a escolha e valida:**
+```bash
+bash tools/kubectl-wrapper.sh --use-context <N>
+```
+Retorna JSON: `{ "status": "ok|error", "context", "group", "nodes", "message" }`
+
+- `status == "ok"` → armazene `context` e `group`; prossiga para ETAPA 0.5
+- `status == "error"` → exiba `message` ao usuário e **interrompa**. Não prosseguir.
+
+> Credenciais expiradas? Instrua o usuário a executar no terminal:
+> `aws sso login --profile <profile>` e depois repetir o comando de troubleshoot.
 
 ---
 
