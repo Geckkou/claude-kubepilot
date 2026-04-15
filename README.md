@@ -1,0 +1,233 @@
+# K8s Troubleshoot Skill
+
+Automação de troubleshooting para clusters **EKS (AWS)** usando Claude Code com arquitetura de subagentes. Investiga problemas de forma autônoma, coleta dados em paralelo, classifica severidade com critérios determinísticos, gera relatório Markdown e notifica o Discord.
+
+---
+
+## Início rápido
+
+```bash
+# 1. Clone e entre no projeto
+cd "/Users/alexandreasr/Documents/Claude Skills/k8s-troubleshoot-skill"
+
+# 2. Configure as credenciais
+cp .env.example .env
+# edite .env e adicione DISCORD_WEBHOOK_URL
+
+# 3. Declare os clusters em config/clusters.conf
+# (veja a seção Configuração abaixo)
+
+# 4. Rode
+claude "Faça troubleshoot do namespace <seu-namespace>"
+```
+
+---
+
+## Configuração
+
+### Credenciais (`.env`)
+```bash
+DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
+```
+O `discord-notify.py` busca a URL em cascata: variável de ambiente → `.env` → `~/.zshrc` → `~/.zprofile`.
+
+### Clusters (`config/clusters.conf`)
+```bash
+CLUSTER_GROUPS=(
+  "Nome amigável|/caminho/absoluto/para/pasta/kubeconfig"
+  "EKS Produtos Verdes (desenv/prod)|/Users/you/kubeconfig/cpq"
+  "EKS GOVC (des/prod)|/Users/you/kubeconfig/govc"
+)
+```
+Cada pasta pode conter múltiplos arquivos kubeconfig. O menu de seleção agrupa por cluster. Para adicionar um novo cluster, basta inserir uma linha — nenhum outro arquivo precisa ser alterado.
+
+> `config/clusters.conf` está no `.gitignore`. Cada desenvolvedor mantém o seu localmente.
+
+---
+
+## Arquitetura
+
+### Fluxo de execução
+
+```
+Usuário → claude "Faça troubleshoot do namespace X"
+│
+├─ ETAPA 0    kubectl-wrapper.sh --select-context   (menu interativo)
+│
+├─ ETAPA 0.5  read-history.py <namespace>           (script local, zero tokens)
+│             └─ lê memory/history.md e runbooks.md
+│             └─ retorna histórico filtrado + padrões recorrentes
+│
+├─ ETAPA 1    env-validator          (agente Claude)
+│             └─ valida cluster, nodes, namespace
+│
+├─ ETAPA 2    coleta paralela        (4 agentes simultâneos)
+│             ├─ pod-inspector       → summary + detailed
+│             ├─ log-collector       → summary + detailed
+│             ├─ resource-auditor    → summary + detailed
+│             └─ network-prober      → summary + detailed
+│
+├─ ETAPA 3    diagnostics-engine     (agente Claude)
+│             └─ recebe APENAS os summaries (~300 tokens vs ~8K antes)
+│             └─ usa history_context para elevar confiança em padrões recorrentes
+│
+├─ ETAPA 4    context-classifier     (agente Claude) → severidade P1/P2/P3
+│             solution-advisor       (agente Claude) → recomendações
+│
+├─ ETAPA 5    render-report.py       (script local, zero tokens)
+│             └─ preenche template com os detaileds + outputs dos agentes
+│             └─ salva em reports/markdown/YYYY-MM-DD-<namespace>.md
+│             discord-notify.py      (script local)
+│             └─ envia embed e salva payload em reports/discord/
+│
+└─ ETAPA 6    update-runbook.py      (script local, zero tokens)
+              └─ persiste incidente em memory/history.md
+              └─ cria runbook novo se padrão for inédito
+```
+
+---
+
+## Agentes (`agents/`)
+
+| Arquivo | Status | Função |
+|---------|--------|--------|
+| `env-validator.md` | ✅ Ativo | Valida conectividade com o cluster, nodes e namespace |
+| `pod-inspector.md` | ✅ Ativo | Inspeciona pods com falha, captura eventos e exit codes. Retorna `summary` + `detailed` |
+| `log-collector.md` | ✅ Ativo | Coleta logs e stack traces dos pods com problema. Retorna `summary` + `detailed` |
+| `resource-auditor.md` | ✅ Ativo | Audita CPU/mem/PVC/HPA/nodes. Retorna `summary` + `detailed` |
+| `network-prober.md` | ✅ Ativo | Testa DNS, services, endpoints e ingress. Retorna `summary` + `detailed` |
+| `diagnostics-engine.md` | ✅ Ativo | Correlaciona summaries + histórico → identifica causa raiz |
+| `context-classifier.md` | ✅ Ativo | Triagem determinística P1/P2/P3 por regras explícitas |
+| `solution-advisor.md` | ✅ Ativo | Gera recomendações e comandos prontos baseados no triage |
+| `history-reader.md` | ⚠️ Legado | **Substituído por `tools/read-history.py`** — mantido como documentação do contrato de saída esperado |
+
+---
+
+## Scripts (`tools/`)
+
+| Arquivo | Linguagem | Status | Função |
+|---------|-----------|--------|--------|
+| `kubectl-wrapper.sh` | Bash | ✅ Ativo | Wrapper seguro com guardrails, auditoria e menu de seleção de cluster |
+| `read-history.py` | Python | ✅ Ativo | **Substitui o agente `history-reader`** — lê e filtra memória local sem tokens |
+| `render-report.py` | Python | ✅ Ativo | Preenche o template de relatório e salva em `reports/markdown/` — zero tokens |
+| `discord-notify.py` | Python | ✅ Ativo | Envia embed Discord e salva payload em `reports/discord/` |
+| `update-runbook.py` | Python | ✅ Ativo | Persiste incidente em `memory/history.md` e cria runbooks novos |
+| `save-report.sh` | Bash | ⚠️ Legado | **Substituído por `render-report.py`** — mantido como fallback |
+| `discord-notify.sh` | Bash | ⚠️ Legado | **Substituído por `discord-notify.py`** — mantido como fallback |
+| `update-runbook.sh` | Bash | ⚠️ Legado | **Substituído por `update-runbook.py`** — mantido como fallback |
+
+---
+
+## Triagem de severidade
+
+A classificação é **determinística** — baseada em regras explícitas, nunca em julgamento do modelo.
+
+| Severidade | Critérios |
+|------------|-----------|
+| **P1** 🔴 | PRODUÇÃO + impacto total \| OOMKilled/CrashLoop acima do threshold \| CoreDNS degradado \| blast radius alto |
+| **P2** 🟡 | PRODUÇÃO + impacto parcial \| NÃO-PRODUÇÃO + impacto total \| node pressure \| PVC unbound |
+| **P3** 🔵 | NÃO-PRODUÇÃO + impacto baixo \| misconfiguration isolada \| probe failures sem indisponibilidade |
+
+Detecção de ambiente pelo nome do namespace:
+- `*prod*`, `*prd*` → **PRODUÇÃO**
+- `*des*`, `*dev*`, `*hml*`, `*staging*`, `*stg*`, `*qa*` → **NÃO-PRODUÇÃO**
+- Ambíguo → assume **PRODUÇÃO** (conservador)
+
+---
+
+## Memória e aprendizado
+
+A cada investigação concluída o `update-runbook.py`:
+1. Registra o incidente em `memory/history.md`
+2. Se o padrão for inédito, cria automaticamente um `RB-XXX` em `memory/runbooks.md`
+
+Na próxima investigação do mesmo namespace, o `read-history.py`:
+- Filtra os incidentes anteriores por namespace
+- Detecta padrões recorrentes (`Counter`)
+- Injeta o contexto no `diagnostics-engine`, que eleva a confiança em +15% quando o padrão se repete
+
+---
+
+## Estrutura de arquivos
+
+```
+k8s-troubleshoot-skill/
+├── CLAUDE.md                    # Orquestrador — instruções para o Claude Code
+├── README.md                    # Este arquivo
+├── PROJECT.md                   # Visão técnica detalhada e histórico de decisões
+├── .env                         # Credenciais locais (não versionar)
+├── .env.example                 # Modelo de variáveis
+├── config/
+│   ├── clusters.conf            # Clusters EKS declarados (não versionar)
+│   └── settings.yaml            # Configurações gerais
+├── agents/
+│   ├── env-validator.md
+│   ├── pod-inspector.md         # summary + detailed
+│   ├── log-collector.md         # summary + detailed
+│   ├── resource-auditor.md      # summary + detailed
+│   ├── network-prober.md        # summary + detailed
+│   ├── diagnostics-engine.md    # recebe apenas summaries
+│   ├── context-classifier.md    # triagem P1/P2/P3
+│   ├── solution-advisor.md
+│   └── history-reader.md        # ⚠️ legado — substituído por read-history.py
+├── tools/
+│   ├── kubectl-wrapper.sh       # ✅ ativo
+│   ├── read-history.py          # ✅ ativo (substitui history-reader)
+│   ├── render-report.py         # ✅ ativo (substitui save-report.sh)
+│   ├── discord-notify.py        # ✅ ativo
+│   ├── update-runbook.py        # ✅ ativo
+│   ├── save-report.sh           # ⚠️ legado
+│   ├── discord-notify.sh        # ⚠️ legado
+│   └── update-runbook.sh        # ⚠️ legado
+├── reports/
+│   ├── template.md              # Template das 8 seções
+│   ├── markdown/                # Relatórios gerados (YYYY-MM-DD-<namespace>.md)
+│   └── discord/                 # Embeds enviados (-sent.json) e falhados (-failed.json)
+└── memory/
+    ├── runbooks.md              # Catálogo RB-001…N (atualizado automaticamente)
+    └── history.md               # Histórico de incidentes por namespace
+```
+
+---
+
+## Segurança
+
+Comandos bloqueados pelo `kubectl-wrapper.sh` (modo somente-leitura):
+
+```
+delete  apply  edit  patch  replace  create
+scale   rollout undo  rollout restart
+drain   cordon  taint  exec
+```
+
+Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e incluído na seção 8 do relatório.
+
+---
+
+## Otimizações implementadas
+
+| # | Otimização | Tokens economizados |
+|---|------------|-------------------|
+| OT-01 | `history-reader` substituído por script Python local | ~1–2K/execução |
+| OT-02 | Agentes de coleta retornam `summary` + `detailed`; `diagnostics-engine` recebe apenas summaries | ~5–10K/execução |
+| OT-03 | `render-report.py` preenche o template sem LLM | ~2–3K/execução |
+
+**Pendentes (backlog):**
+- OT-04: Consolidar kubectl duplicado entre pod-inspector e resource-auditor
+- OT-05: Remover coleta de ConfigMaps/Secrets do resource-auditor (não usados no diagnóstico)
+- OT-06: Deduplicar events entre pod-inspector e network-prober
+- OT-07: kubectl-wrapper retornar JSON estruturado
+- OT-08: Duration estimate baseado em histórico real
+- OT-09: Remover scripts bash legados (aguardando confirmação)
+- OT-10: Pré-filtrar histórico por namespace antes de enviar ao diagnostics-engine
+- OT-11: Validação estruturada de saída dos comandos kubectl
+
+---
+
+## Requisitos
+
+- **Claude Code** (claude CLI)
+- **Python 3.9+** — apenas stdlib, sem dependências externas
+- **kubectl** configurado e acessível no PATH
+- **AWS CLI** com perfil SSO configurado para os clusters EKS
+- **curl** (usado pelo `kubectl-wrapper.sh`)

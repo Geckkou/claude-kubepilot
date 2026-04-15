@@ -1,0 +1,26 @@
+cluster:
+  provider: eks
+  fargate: false
+  node_type: ec2
+  # Clusters declarados em config/clusters.conf
+  # Edite clusters.conf para adicionar/remover clusters sem tocar no código
+
+agent:
+  auto_remediation: false
+  recommendation_only: true
+  log_lines: 200
+  command_timeout_seconds: 30
+
+reports:
+  markdown_dir: reports/markdown/
+  discord_dir: reports/discord/
+  filename_format: "YYYY-MM-DD-{namespace}.md"
+  discord_sent_suffix: "-sent.json"
+  discord_failed_suffix: "-failed.json"
+
+discord:
+  webhook_env_var: DISCORD_WEBHOOK_URL
+  severity_colors:
+    P1: 14959682
+    P2: 15695127
+    P3: 3643476
