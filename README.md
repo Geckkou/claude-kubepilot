@@ -218,6 +218,7 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 | OT-06 | `get events` deduplicado: pod-inspector é único dono; network-prober filtra `namespace_events` recebido. CoreDNS via label selector (sem grep em shell) | ~1K/execução |
 | OT-07 | `kubectl-wrapper.sh --json <cmd>`: saída estruturada `{status, exit_code, command, output}` — detecção de falha sem parsear stderr | — |
 | OT-11 | Todos os agentes usam flag `--json`; erros populam `command_errors[]` no output; `render-report.py` consolida e exibe na seção 8 do relatório | — |
+| OT-10 | `read-history.py`: cap de `MAX_INCIDENTS=10` mais recentes + `relevant_runbook_ids` filtra runbooks pelo padrão do namespace. `diagnostics-engine` usa IDs pré-filtrados como hint rápido | ~1–3K/execução |
 
 **Pendentes (backlog):**
 - ~~OT-04: Consolidar kubectl duplicado~~ → **implementado** (ETAPA 2a+2b)
@@ -225,9 +226,9 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 - ~~OT-06: Deduplicar events entre pod-inspector e network-prober~~ → **implementado**
 - ~~OT-07: kubectl-wrapper retornar JSON estruturado~~ → **implementado** (flag `--json`)
 - ~~OT-11: Validação estruturada de saída dos comandos kubectl~~ → **implementado** (`--json` + `command_errors[]`)
+- ~~OT-10: Pré-filtrar histórico por namespace antes de enviar ao diagnostics-engine~~ → **implementado** (cap MAX_INCIDENTS + `relevant_runbook_ids`)
 - OT-08: Duration estimate baseado em histórico real
 - OT-09: Remover scripts bash legados (aguardando confirmação)
-- OT-10: Pré-filtrar histórico por namespace antes de enviar ao diagnostics-engine
 
 ---
 

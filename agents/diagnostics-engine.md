@@ -46,8 +46,10 @@ Antes de iniciar a correlação, analise o `history_context`:
 | Resource starvation | `node_pressure` não vazio, `pods_without_limits` alto |
 | Bad deploy | `critical_events` com timestamp recente + restarts iniciaram juntos |
 
-Consulte `known_runbooks` do `history_context` para mapear o padrão ao
-runbook correspondente (ex: "Ver RB-001 para passos de resolução").
+Para mapear o padrão identificado ao runbook correspondente, use em ordem:
+1. **`relevant_runbook_ids`** (pré-filtrado pelo `read-history.py` — só IDs que já ocorreram neste namespace)
+   → priorize estes: se o padrão atual bater com um deles, use diretamente (ex: `"runbook_ref": "RB-001"`)
+2. **`known_runbooks`** (lista completa de títulos) — use como fallback para padrões novos no namespace
 
 ## Monte sempre
 1. Timeline cronológica dos eventos
