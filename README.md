@@ -217,6 +217,8 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 
 **Pendentes (backlog):**
 - ~~OT-04: Consolidar kubectl duplicado~~ → **implementado** (ETAPA 2a+2b)
+- ~~OT-05: Remover ConfigMaps/Secrets do resource-auditor~~ → **implementado** (coberto no OT-04)
+- ~~OT-06: Deduplicar events entre pod-inspector e network-prober~~ → **implementado**
 - OT-05: Remover coleta de ConfigMaps/Secrets do resource-auditor (não usados no diagnóstico)
 - OT-06: Deduplicar events entre pod-inspector e network-prober
 - OT-07: kubectl-wrapper retornar JSON estruturado

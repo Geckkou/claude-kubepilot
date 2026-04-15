@@ -107,7 +107,11 @@ Input: {
 
 Task: network-prober
 File: agents/network-prober.md
-Input: { "namespace": "<ns>", "context": "<ctx>" }
+Input: {
+  "namespace":        "<ns>",
+  "context":          "<ctx>",
+  "namespace_events": <pod-inspector.detailed.events_all>
+}
 ```
 
 Aguarde os 3 finalizarem antes de prosseguir.
