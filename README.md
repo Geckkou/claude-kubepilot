@@ -214,14 +214,15 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 | OT-02 | Agentes de coleta retornam `summary` + `detailed`; `diagnostics-engine` recebe apenas summaries | ~5–10K/execução |
 | OT-03 | `render-report.py` preenche o template sem LLM | ~2–3K/execução |
 | OT-04 | ETAPA 2 dividida em 2a+2b: pod-inspector solo alimenta os demais com dados reais. Elimina `get pods -o json` duplicado no resource-auditor e `pods_failing: []` vazio no log-collector | ~2–3K/execução |
+| OT-05 | Coleta de ConfigMaps/Secrets removida do resource-auditor (dados não usados no diagnóstico) | ~0.5K/execução |
+| OT-06 | `get events` deduplicado: pod-inspector é único dono; network-prober filtra `namespace_events` recebido. CoreDNS via label selector (sem grep em shell) | ~1K/execução |
+| OT-07 | `kubectl-wrapper.sh --json <cmd>`: saída estruturada `{status, exit_code, command, output}` — detecção de falha sem parsear stderr | — |
 
 **Pendentes (backlog):**
 - ~~OT-04: Consolidar kubectl duplicado~~ → **implementado** (ETAPA 2a+2b)
-- ~~OT-05: Remover ConfigMaps/Secrets do resource-auditor~~ → **implementado** (coberto no OT-04)
+- ~~OT-05: Remover ConfigMaps/Secrets do resource-auditor~~ → **implementado**
 - ~~OT-06: Deduplicar events entre pod-inspector e network-prober~~ → **implementado**
-- OT-05: Remover coleta de ConfigMaps/Secrets do resource-auditor (não usados no diagnóstico)
-- OT-06: Deduplicar events entre pod-inspector e network-prober
-- OT-07: kubectl-wrapper retornar JSON estruturado
+- ~~OT-07: kubectl-wrapper retornar JSON estruturado~~ → **implementado** (flag `--json`)
 - OT-08: Duration estimate baseado em histórico real
 - OT-09: Remover scripts bash legados (aguardando confirmação)
 - OT-10: Pré-filtrar histórico por namespace antes de enviar ao diagnostics-engine

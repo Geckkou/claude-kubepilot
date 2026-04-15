@@ -123,9 +123,51 @@ run_kubectl() {
   log_audit "RESULT exit_code=$?"
 }
 
+# -----------------------------------------------------------------------------
+# --json <cmd>: mesmo que run_kubectl mas envolve o output em JSON estruturado.
+# Retorna:
+#   { "status": "ok|error|blocked", "exit_code": N,
+#     "command": "kubectl ...", "output": "<texto>" }
+# Útil quando o agente precisa detectar falha programaticamente sem parsear stderr.
+# -----------------------------------------------------------------------------
+run_kubectl_json() {
+  local full_cmd="kubectl $*"
+
+  if is_blocked "$full_cmd"; then
+    log_audit "BLOCKED cmd='$full_cmd'"
+    python3 -c "
+import json, sys
+print(json.dumps({
+  'status':    'blocked',
+  'exit_code': 1,
+  'command':   sys.argv[1],
+  'output':    'BLOQUEADO: comando nao permitido no modo somente-leitura'
+}))" "$full_cmd"
+    return 1
+  fi
+
+  log_audit "EXEC cmd='kubectl --request-timeout=30s $*' (json-mode)"
+
+  local output exit_code=0
+  output=$(kubectl --request-timeout=30s "$@" 2>&1) || exit_code=$?
+
+  log_audit "RESULT exit_code=$exit_code"
+
+  python3 -c "
+import json, sys
+status = 'ok' if int(sys.argv[1]) == 0 else 'error'
+print(json.dumps({
+  'status':    status,
+  'exit_code': int(sys.argv[1]),
+  'command':   sys.argv[2],
+  'output':    sys.argv[3]
+}))" "$exit_code" "$full_cmd" "$output"
+}
+
 case "${1:-}" in
   --select-context) select_context ;;
   --audit-log) cat "$AUDIT_LOG" 2>/dev/null || echo "Nenhum log encontrado." ;;
-  "") echo "Uso: kubectl-wrapper.sh --select-context | --audit-log | <cmd kubectl>"; exit 1 ;;
+  --json) shift; run_kubectl_json "$@" ;;
+  "") echo "Uso: kubectl-wrapper.sh --select-context | --audit-log | --json <cmd> | <cmd kubectl>"; exit 1 ;;
   *) run_kubectl "$@" ;;
 esac
