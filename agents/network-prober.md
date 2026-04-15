@@ -8,21 +8,33 @@ Você é executado na ETAPA 2b, em paralelo com log-collector e resource-auditor
 - namespace_events: lista de eventos do namespace (vem do pod-inspector)
   → use para identificar eventos de rede sem executar get events novamente
 
+## Execução de comandos
+
+Use sempre a flag `--json` do kubectl-wrapper:
+```bash
+bash tools/kubectl-wrapper.sh --json <subcomando> ...
+```
+O wrapper retorna `{ "status": "ok|error|blocked", "exit_code": N, "command": "...", "output": "..." }`.
+
+- `status == "ok"` → processe `output` normalmente
+- `status == "error"` → registre em `command_errors[]`, continue com dados vazios para essa seção
+- `status == "blocked"` → registre e ignore
+
 ## Suas tarefas
 
 > NÃO execute `get events` — os eventos do namespace chegam via `namespace_events`.
 > No `describe service`, extraia apenas informações de conectividade e selector.
 > Ignore a seção `Events:` do describe — já está coberta pelo pod-inspector.
 
-1. bash tools/kubectl-wrapper.sh get services -n <namespace> -o wide
-2. bash tools/kubectl-wrapper.sh get endpoints -n <namespace>
-3. bash tools/kubectl-wrapper.sh get networkpolicies -n <namespace>
-4. bash tools/kubectl-wrapper.sh get ingress -n <namespace>
+1. bash tools/kubectl-wrapper.sh --json get services -n <namespace> -o wide
+2. bash tools/kubectl-wrapper.sh --json get endpoints -n <namespace>
+3. bash tools/kubectl-wrapper.sh --json get networkpolicies -n <namespace>
+4. bash tools/kubectl-wrapper.sh --json get ingress -n <namespace>
 5. Para services com endpoints vazios:
-   bash tools/kubectl-wrapper.sh describe service <nome> -n <namespace>
+   bash tools/kubectl-wrapper.sh --json describe service <nome> -n <namespace>
    → extraia: selector configurado vs labels reais dos pods (para explicar o mismatch)
    → ignore a seção Events: do output
-6. bash tools/kubectl-wrapper.sh get pods -n kube-system -l k8s-app=kube-dns
+6. bash tools/kubectl-wrapper.sh --json get pods -n kube-system -l k8s-app=kube-dns
    → verifica saúde do CoreDNS sem depender de grep em shell
 
 ## Checagens EKS específicas
@@ -57,7 +69,8 @@ Retorne SEMPRE os dois campos abaixo no mesmo JSON.
     "networkpolicies": ["..."],
     "ingress_issues": ["..."],
     "coredns_status": "ok | degraded",
-    "dns_issues": ["..."]
+    "dns_issues": ["..."],
+    "command_errors": []
   }
 }
 ```

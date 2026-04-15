@@ -191,6 +191,40 @@ def fmt_triage_rules(rules: list) -> str:
     return "\n".join(f"- {r}" for r in rules)
 
 
+def fmt_command_errors(data: dict) -> str:
+    """Consolida command_errors de todos os agentes de coleta.
+
+    Cada agente pode incluir command_errors em seu detailed.
+    Se nenhum erro ocorreu, retorna mensagem positiva.
+    """
+    agents = {
+        "pod-inspector":   data.get("pod_inspector",    {}).get("detailed", {}),
+        "log-collector":   data.get("log_collector",    {}).get("detailed", {}),
+        "resource-auditor":data.get("resource_auditor", {}).get("detailed", {}),
+        "network-prober":  data.get("network_prober",   {}).get("detailed", {}),
+        "env-validator":   data.get("env_validator",    {}),
+    }
+
+    lines = []
+    for agent, detail in agents.items():
+        errors = detail.get("command_errors", [])
+        for err in errors:
+            if isinstance(err, dict):
+                msg = err.get("error", str(err))
+                pod = err.get("pod", "")
+                target = f" (pod: `{pod}`)" if pod else ""
+                lines.append(f"- **{agent}**{target}: `{msg}`")
+            elif err:
+                lines.append(f"- **{agent}**: `{err}`")
+
+    if not lines:
+        return "_Todos os comandos kubectl executaram com sucesso._"
+    return (
+        "> ⚠️ Os dados abaixo podem estar incompletos nas seções afetadas.\n\n"
+        + "\n".join(lines)
+    )
+
+
 def load_audit_log() -> str:
     date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
     log_file = AUDIT_LOG_DIR / f"k8s-skill-audit-{date_str}.log"
@@ -263,6 +297,7 @@ def render(data: dict) -> str:
         "{{ blast_radius }}":       fmt_list(diag.get("blast_radius", [])),
         "{{ immediate_actions }}":  fmt_immediate_actions(solution.get("immediate_actions", [])),
         "{{ preventive_actions }}": fmt_preventive_actions(solution.get("preventive_actions", [])),
+        "{{ command_errors_section }}": fmt_command_errors(data),
         "{{ audit_log }}":          load_audit_log(),
     }
 

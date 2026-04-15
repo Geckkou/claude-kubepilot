@@ -90,7 +90,13 @@
 
 ---
 
-## 8. Log de auditoria — comandos executados
+## 8. Erros de coleta (comandos kubectl com falha)
+
+{{ command_errors_section }}
+
+---
+
+## 9. Log de auditoria — comandos executados
 
 ```
 {{ audit_log }}

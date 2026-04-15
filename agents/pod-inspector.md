@@ -10,14 +10,28 @@ coletados aqui quando necessário.
 - namespace: namespace alvo
 - context: contexto kubectl ativo
 
+## Execução de comandos
+
+Use sempre a flag `--json` do kubectl-wrapper:
+```bash
+bash tools/kubectl-wrapper.sh --json <subcomando> ...
+```
+O wrapper retorna `{ "status": "ok|error|blocked", "exit_code": N, "command": "...", "output": "..." }`.
+
+- `status == "ok"` → processe `output` normalmente
+- `status == "error"` → registre em `command_errors[]`, continue com dados vazios para essa seção
+- `status == "blocked"` → registre e ignore (não deve ocorrer aqui)
+
 ## Suas tarefas
-1. bash tools/kubectl-wrapper.sh get pods -n <namespace> -o wide
+1. bash tools/kubectl-wrapper.sh --json get pods -n <namespace> -o wide
 2. Para cada pod que NÃO esteja em Running ou Completed:
-   a. bash tools/kubectl-wrapper.sh describe pod <nome> -n <namespace>
+   a. bash tools/kubectl-wrapper.sh --json describe pod <nome> -n <namespace>
    b. Capture obrigatoriamente: Status, Restarts, Events, Conditions,
       Image, Node, exit code, memory_limit, memory_request, cpu_limit, cpu_request
-3. bash tools/kubectl-wrapper.sh get events -n <namespace> --sort-by='.lastTimestamp'
+   c. Se `status == "error"` no describe → registre em `command_errors[]` e use dados parciais do get pods
+3. bash tools/kubectl-wrapper.sh --json get events -n <namespace> --sort-by='.lastTimestamp'
    → fonte canônica de TODOS os eventos do namespace (pods, services, deployments, etc.)
+   → Se `status == "error"` → `events_all: []` e registre em `command_errors[]`
 
 ## Padrões a identificar
 - CrashLoopBackOff
@@ -65,7 +79,8 @@ O orquestrador roteia cada um para o destino correto.
     "events_critical": ["..."],
     "events_all": ["..."],
     "restart_loops": ["..."],
-    "image_errors": ["..."]
+    "image_errors": ["..."],
+    "command_errors": []
   }
 }
 ```

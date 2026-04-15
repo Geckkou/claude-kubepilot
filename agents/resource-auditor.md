@@ -9,15 +9,29 @@ e seus limits/requests via describe.
 - pods_with_limits: lista de pods com falha + limits já coletados pelo pod-inspector
   (elimina a necessidade de refazer get pods para obter resources)
 
+## Execução de comandos
+
+Use sempre a flag `--json` do kubectl-wrapper:
+```bash
+bash tools/kubectl-wrapper.sh --json <subcomando> ...
+```
+O wrapper retorna `{ "status": "ok|error|blocked", "exit_code": N, "command": "...", "output": "..." }`.
+
+- `status == "ok"` → processe `output` normalmente
+- `status == "error"` → registre em `command_errors[]`, continue com dados vazios para essa seção
+- `status == "blocked"` → registre e ignore
+
 ## Suas tarefas
 
 > NÃO execute `get pods` — os dados de limits/requests chegam via `pods_with_limits`.
 
-1. bash tools/kubectl-wrapper.sh top pods -n <namespace>
-   → uso real de CPU e memória no momento (complementa os limits do pod-inspector)
-2. bash tools/kubectl-wrapper.sh get hpa -n <namespace>
-3. bash tools/kubectl-wrapper.sh get pvc -n <namespace>
-4. bash tools/kubectl-wrapper.sh describe nodes | grep -A5 "Allocated resources"
+1. bash tools/kubectl-wrapper.sh --json top pods -n <namespace>
+   → uso real de CPU e memória (complementa os limits do pod-inspector)
+   → Se `status == "error"` (metrics-server indisponível) → `oom_risk: []`, registre em `command_errors[]`
+2. bash tools/kubectl-wrapper.sh --json get hpa -n <namespace>
+3. bash tools/kubectl-wrapper.sh --json get pvc -n <namespace>
+4. bash tools/kubectl-wrapper.sh --json describe nodes
+   → extraia apenas a seção "Allocated resources" de cada node
 
 ## Cálculo de OOM risk
 Com `top pods` (uso real) + `pods_with_limits.memory_limit` (do pod-inspector):
@@ -52,7 +66,8 @@ Retorne SEMPRE os dois campos abaixo no mesmo JSON.
     ],
     "hpa_status": ["..."],
     "pvc_unbound": ["..."],
-    "node_pressure": ["..."]
+    "node_pressure": ["..."],
+    "command_errors": []
   }
 }
 ```
