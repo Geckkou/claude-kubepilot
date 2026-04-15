@@ -7,15 +7,20 @@ Uso: python3 tools/update-runbook.py '<JSON>'
 
 JSON esperado:
 {
-  "namespace":   "payment-service",
-  "cluster":     "arn:aws:eks:...",
-  "severity":    "P1",
-  "pattern":     "OOMKilled",
-  "root_cause":  "Memory limit de 256Mi insuficiente após deploy v2.4.1",
-  "confidence":  "Alto",
-  "resolution":  "kubectl set resources deployment payment-service ...",
-  "report_file": "reports/markdown/2026-04-14-payment-service.md"
+  "namespace":        "payment-service",
+  "cluster":          "arn:aws:eks:...",
+  "severity":         "P1",
+  "pattern":          "OOMKilled",
+  "root_cause":       "Memory limit de 256Mi insuficiente após deploy v2.4.1",
+  "confidence":       "Alto",
+  "resolution":       "kubectl set resources deployment payment-service ...",
+  "report_file":      "reports/markdown/2026-04-14-payment-service.md",
+  "duration_minutes": 14
 }
+
+Campo "duration_minutes" é opcional. Quando presente, é persistido no histórico
+e alimenta o cálculo de estimativa em investigações futuras do mesmo namespace.
+
 
 Apenas stdlib — sem dependências externas.
 """
@@ -44,15 +49,20 @@ def load_input(raw: str) -> dict:
 # ─── Registra incidente no histórico ─────────────────────────────────────────
 
 def append_history(data: dict) -> None:
-    namespace   = data.get("namespace",   "desconhecido")
-    cluster     = data.get("cluster",     "")
-    severity    = data.get("severity",    "")
-    pattern     = data.get("pattern",     "Inconclusivo")
-    root_cause  = data.get("root_cause",  "")
-    confidence  = data.get("confidence",  "")
-    resolution  = data.get("resolution",  "")
-    report_file = data.get("report_file", "")
-    date_str    = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    namespace        = data.get("namespace",        "desconhecido")
+    cluster          = data.get("cluster",          "")
+    severity         = data.get("severity",         "")
+    pattern          = data.get("pattern",          "Inconclusivo")
+    root_cause       = data.get("root_cause",       "")
+    confidence       = data.get("confidence",       "")
+    resolution       = data.get("resolution",       "")
+    report_file      = data.get("report_file",      "")
+    duration_minutes = data.get("duration_minutes", None)
+    date_str         = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    duration_line = (
+        f"**Duração:** {duration_minutes} min\n" if duration_minutes is not None else ""
+    )
 
     entry = (
         f"\n## {date_str} · {namespace} · {pattern}\n"
@@ -61,6 +71,7 @@ def append_history(data: dict) -> None:
         f"**Confiança:** {confidence}\n"
         f"**Causa raiz:** {root_cause}\n"
         f"**Resolução aplicada:** {resolution}\n"
+        f"{duration_line}"
         f"**Relatório:** {report_file}\n"
     )
 

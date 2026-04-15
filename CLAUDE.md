@@ -41,16 +41,26 @@ O wrapper irá:
 
 ---
 
-### ETAPA 0.5 — Consulta de memória histórica (script local — zero tokens)
+### ETAPA 0.5 — Consulta de memória histórica + estimativa de duração (script local — zero tokens)
 
 ```bash
+# Captura timestamp de início para medir duração real ao final
+START_TS=$(python3 -c "import time; print(int(time.time()))")
+
 python3 tools/read-history.py "<namespace alvo>"
 ```
 
 Execute **antes da ETAPA 1** — é instantâneo, sem agente Claude.
 Capture o JSON retornado em stdout e armazene como `history_context`.
 
-Se `namespace_has_history: true`, exiba ao usuário:
+Sempre exiba a estimativa de duração ao usuário:
+
+```
+[Estimativa] Duração prevista: <history_context.estimated_duration.label>
+             Base: <historical_avg | pattern_default | generic>
+```
+
+Se `namespace_has_history: true`, exiba também:
 
 ```
 [Memória] Namespace <ns> teve N incidente(s) anterior(es).
@@ -185,7 +195,7 @@ O JSON deve conter todos os outputs das etapas anteriores:
   "namespace":      "<namespace>",
   "cluster":        "<cluster>",
   "kube_context":   "<contexto>",
-  "duration":       "<tempo estimado>",
+  "duration":       "<history_context.estimated_duration.label>",
   "env_validator":  <output do env-validator>,
   "pod_inspector":  <output completo com summary+detailed>,
   "log_collector":  <output completo com summary+detailed>,
@@ -215,22 +225,30 @@ Monte o JSON de memória e execute:
 python3 tools/update-runbook.py '<JSON>'
 ```
 
-JSON a construir com dados das etapas anteriores:
+Monte o JSON de memória e execute. Calcule a duração real antes:
+
+```bash
+# Calcula duração real a partir do START_TS capturado na ETAPA 0.5
+DURATION_MIN=$(python3 -c "import time; print(round((int(time.time()) - $START_TS) / 60))")
+```
+
 ```json
 {
-  "namespace":   "<namespace>",
-  "cluster":     "<contexto kubectl selecionado>",
-  "severity":    "<severity do solution-advisor>",
-  "pattern":     "<pattern do diagnostics-engine>",
-  "root_cause":  "<root_cause do diagnostics-engine>",
-  "confidence":  "<confidence do diagnostics-engine>",
-  "resolution":  "<recommended_action do solution-advisor>",
-  "report_file": "reports/markdown/YYYY-MM-DD-<namespace>.md"
+  "namespace":        "<namespace>",
+  "cluster":          "<contexto kubectl selecionado>",
+  "severity":         "<severity do solution-advisor>",
+  "pattern":          "<pattern do diagnostics-engine>",
+  "root_cause":       "<root_cause do diagnostics-engine>",
+  "confidence":       "<confidence do diagnostics-engine>",
+  "resolution":       "<recommended_action do solution-advisor>",
+  "report_file":      "reports/markdown/YYYY-MM-DD-<namespace>.md",
+  "duration_minutes": <DURATION_MIN>
 }
 ```
 
 > Esta etapa é obrigatória mesmo se o diagnóstico for inconclusivo.
 > Incidentes inconclusivos também alimentam a memória — padrão: "Inconclusivo".
+> `duration_minutes` alimenta a estimativa de duração das próximas investigações.
 
 ---
 

@@ -28,6 +28,27 @@ RUNBOOKS_FILE = PROJECT_DIR / "memory" / "runbooks.md"
 
 MAX_INCIDENTS = 10   # máximo de incidentes passados enviados ao diagnostics-engine
 
+# Duração típica por padrão (minutos) — usado quando não há histórico com duration_minutes
+PATTERN_DURATION_DEFAULTS: dict[str, int] = {
+    "OOMKilled":                      8,
+    "CrashLoopBackOff":              12,
+    "ImagePullBackOff":               5,
+    "ErrImagePull":                   5,
+    "Pending":                        6,
+    "Evicted":                        7,
+    "Service sem Endpoints":         10,
+    "Network failure":               10,
+    "ConfigMap ou Secret ausente":    6,
+    "CreateContainerError":           8,
+    "Liveness/Readiness":             8,
+    "Node NotReady":                 15,
+    "CoreDNS degradado":             10,
+    "Resource starvation":           12,
+    "Bad deploy":                    10,
+    "Inconclusivo":                  20,
+}
+DEFAULT_DURATION_MINUTES = 12   # fallback genérico quando padrão não está na tabela
+
 
 # ─── Parseia history.md ───────────────────────────────────────────────────────
 
@@ -59,13 +80,18 @@ def parse_history(namespace: str) -> list[dict]:
             m = re.search(rf"\*\*{label}:\*\*\s*(.+)", block)
             return m.group(1).strip() if m else ""
 
+        # Extrai duration_minutes se presente na entrada
+        dur_match = re.search(r"\*\*Duração:\*\*\s*(\d+)\s*min", block)
+        duration_minutes = int(dur_match.group(1)) if dur_match else None
+
         incidents.append({
-            "date":       date,
-            "pattern":    pattern or "Inconclusivo",
-            "root_cause": field("Causa raiz"),
-            "resolution": field("Resolução aplicada"),
-            "severity":   field("Severidade"),
-            "confidence": field("Confiança"),
+            "date":             date,
+            "pattern":          pattern or "Inconclusivo",
+            "root_cause":       field("Causa raiz"),
+            "resolution":       field("Resolução aplicada"),
+            "severity":         field("Severidade"),
+            "confidence":       field("Confiança"),
+            "duration_minutes": duration_minutes,
         })
 
     # Retorna os mais recentes primeiro, limitado a MAX_INCIDENTS
@@ -90,6 +116,53 @@ def detect_recurrent(incidents: list[dict]) -> list[dict]:
             "last_seen":   last_seen,
         })
     return recurrent
+
+
+# ─── Estimativa de duração ───────────────────────────────────────────────────
+
+def estimate_duration(incidents: list[dict], recurrent: list[dict]) -> dict:
+    """Estima a duração da investigação em minutos.
+
+    Estratégia (em ordem de prioridade):
+    1. Média ponderada das entradas com duration_minutes no histórico do namespace
+       — incidentes mais recentes têm peso maior (posição 1 = peso N, posição 2 = N-1, ...)
+    2. Fallback: tabela estática PATTERN_DURATION_DEFAULTS pelo padrão mais recorrente
+    3. Fallback genérico: DEFAULT_DURATION_MINUTES
+
+    Retorna:
+      { "minutes": N, "label": "~N min", "basis": "historical_avg|pattern_default|generic" }
+    """
+    # 1. Tenta média ponderada do histórico
+    entries_with_duration = [
+        i for i in incidents if i.get("duration_minutes") is not None
+    ]
+    if entries_with_duration:
+        n = len(entries_with_duration)
+        # mais recentes primeiro (incidents já está ordenado desc por date)
+        weights = list(range(n, 0, -1))
+        weighted_sum = sum(
+            e["duration_minutes"] * w
+            for e, w in zip(entries_with_duration, weights)
+        )
+        avg = round(weighted_sum / sum(weights))
+        return {"minutes": avg, "label": f"~{avg} min", "basis": "historical_avg"}
+
+    # 2. Fallback por padrão mais recorrente (ou mais recente)
+    top_pattern = (
+        recurrent[0]["pattern"] if recurrent
+        else (incidents[0]["pattern"] if incidents else "")
+    )
+    if top_pattern:
+        for key, minutes in PATTERN_DURATION_DEFAULTS.items():
+            if key.lower() in top_pattern.lower() or top_pattern.lower() in key.lower():
+                return {"minutes": minutes, "label": f"~{minutes} min", "basis": "pattern_default"}
+
+    # 3. Fallback genérico
+    return {
+        "minutes": DEFAULT_DURATION_MINUTES,
+        "label":   f"~{DEFAULT_DURATION_MINUTES} min",
+        "basis":   "generic",
+    }
 
 
 # ─── Parseia runbooks.md ──────────────────────────────────────────────────────
@@ -153,11 +226,12 @@ def main() -> None:
         print("Uso: python3 tools/read-history.py <namespace>", file=sys.stderr)
         sys.exit(1)
 
-    namespace = sys.argv[1].strip()
-    incidents = parse_history(namespace)   # já limitado a MAX_INCIDENTS, mais recentes primeiro
-    recurrent = detect_recurrent(incidents)
-    runbooks  = parse_runbooks()
-    rel_ids   = relevant_runbook_ids(incidents, runbooks)
+    namespace  = sys.argv[1].strip()
+    incidents  = parse_history(namespace)   # já limitado a MAX_INCIDENTS, mais recentes primeiro
+    recurrent  = detect_recurrent(incidents)
+    runbooks   = parse_runbooks()
+    rel_ids    = relevant_runbook_ids(incidents, runbooks)
+    duration   = estimate_duration(incidents, recurrent)
 
     result = {
         "namespace_has_history":  len(incidents) > 0,
@@ -165,6 +239,7 @@ def main() -> None:
         "recurrent_patterns":     recurrent,
         "known_runbooks":         runbooks,            # lista completa compacta (títulos)
         "relevant_runbook_ids":   rel_ids,             # subset: só os que batem com padrões do namespace
+        "estimated_duration":     duration,            # { minutes, label, basis }
         "investigator_hint":      build_hint(namespace, incidents, recurrent),
     }
 
