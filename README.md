@@ -61,11 +61,13 @@ Usuário → claude "Faça troubleshoot do namespace X"
 ├─ ETAPA 1    env-validator          (agente Claude)
 │             └─ valida cluster, nodes, namespace
 │
-├─ ETAPA 2    coleta paralela        (4 agentes simultâneos)
-│             ├─ pod-inspector       → summary + detailed
-│             ├─ log-collector       → summary + detailed
-│             ├─ resource-auditor    → summary + detailed
-│             └─ network-prober      → summary + detailed
+├─ ETAPA 2a   pod-inspector          (solo — output alimenta ETAPA 2b)
+│             └─ captura pods + limits via describe (uma única chamada por pod)
+│
+├─ ETAPA 2b   coleta paralela        (3 agentes simultâneos)
+│             ├─ log-collector       → recebe pods_failing do pod-inspector
+│             ├─ resource-auditor    → recebe pods_with_limits do pod-inspector
+│             └─ network-prober      → independente
 │
 ├─ ETAPA 3    diagnostics-engine     (agente Claude)
 │             └─ recebe APENAS os summaries (~300 tokens vs ~8K antes)
@@ -211,9 +213,10 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 | OT-01 | `history-reader` substituído por script Python local | ~1–2K/execução |
 | OT-02 | Agentes de coleta retornam `summary` + `detailed`; `diagnostics-engine` recebe apenas summaries | ~5–10K/execução |
 | OT-03 | `render-report.py` preenche o template sem LLM | ~2–3K/execução |
+| OT-04 | ETAPA 2 dividida em 2a+2b: pod-inspector solo alimenta os demais com dados reais. Elimina `get pods -o json` duplicado no resource-auditor e `pods_failing: []` vazio no log-collector | ~2–3K/execução |
 
 **Pendentes (backlog):**
-- OT-04: Consolidar kubectl duplicado entre pod-inspector e resource-auditor
+- ~~OT-04: Consolidar kubectl duplicado~~ → **implementado** (ETAPA 2a+2b)
 - OT-05: Remover coleta de ConfigMaps/Secrets do resource-auditor (não usados no diagnóstico)
 - OT-06: Deduplicar events entre pod-inspector e network-prober
 - OT-07: kubectl-wrapper retornar JSON estruturado

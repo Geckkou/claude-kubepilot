@@ -71,27 +71,46 @@ Input: { "context": "<contexto selecionado>", "namespace": "<namespace alvo>" }
 
 ---
 
-### ETAPA 2 — Coleta paralela (disparar os 4 ao mesmo tempo)
+### ETAPA 2a — Pod Inspector (executa sozinho primeiro)
 
 ```
 Task: pod-inspector
 File: agents/pod-inspector.md
 Input: { "namespace": "<ns>", "context": "<ctx>" }
+```
 
+Aguarde o pod-inspector finalizar antes de iniciar a ETAPA 2b.
+Seu output elimina chamadas kubectl duplicadas nos agentes seguintes:
+- `detailed.pods_failing` → lista pronta para o log-collector (sem `get pods`)
+- `detailed.pods_failing[*].memory_limit` → limits prontos para o resource-auditor (sem `get pods -o json`)
+
+---
+
+### ETAPA 2b — Coleta paralela (disparar os 3 ao mesmo tempo)
+
+```
 Task: log-collector
 File: agents/log-collector.md
-Input: { "namespace": "<ns>", "context": "<ctx>", "pods_failing": [] }
+Input: {
+  "namespace":    "<ns>",
+  "context":      "<ctx>",
+  "pods_failing": <pod-inspector.detailed.pods_failing>
+}
 
 Task: resource-auditor
 File: agents/resource-auditor.md
-Input: { "namespace": "<ns>", "context": "<ctx>" }
+Input: {
+  "namespace":       "<ns>",
+  "context":         "<ctx>",
+  "pods_with_limits": <pod-inspector.detailed.pods_failing>
+}
 
 Task: network-prober
 File: agents/network-prober.md
 Input: { "namespace": "<ns>", "context": "<ctx>" }
 ```
 
-Aguarde todos os 4 finalizarem antes de prosseguir.
+Aguarde os 3 finalizarem antes de prosseguir.
 
 ---
 

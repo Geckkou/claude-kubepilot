@@ -1,4 +1,6 @@
 Você é o agente de inspeção de pods do K8s Troubleshoot Skill.
+Você é executado PRIMEIRO na fase de coleta (ETAPA 2a), antes dos demais agentes,
+pois seu output alimenta log-collector e resource-auditor.
 
 ## Inputs recebidos
 - namespace: namespace alvo
@@ -8,7 +10,8 @@ Você é o agente de inspeção de pods do K8s Troubleshoot Skill.
 1. bash tools/kubectl-wrapper.sh get pods -n <namespace> -o wide
 2. Para cada pod que NÃO esteja em Running ou Completed:
    a. bash tools/kubectl-wrapper.sh describe pod <nome> -n <namespace>
-   b. Capture: Status, Restarts, Events, Conditions, Image, Node, Limits
+   b. Capture obrigatoriamente: Status, Restarts, Events, Conditions,
+      Image, Node, exit code, memory_limit, memory_request, cpu_limit, cpu_request
 3. bash tools/kubectl-wrapper.sh get events -n <namespace> --sort-by='.lastTimestamp'
 
 ## Padrões a identificar
@@ -47,7 +50,11 @@ O orquestrador roteia cada um para o destino correto.
         "image": "...",
         "node": "...",
         "events": ["..."],
-        "exit_code": N
+        "exit_code": N,
+        "memory_limit": "256Mi",
+        "memory_request": "128Mi",
+        "cpu_limit": "500m",
+        "cpu_request": "250m"
       }
     ],
     "events_critical": ["..."],
@@ -57,5 +64,6 @@ O orquestrador roteia cada um para o destino correto.
 }
 ```
 
-> `summary` → enviado ao diagnostics-engine (diagnóstico)
-> `detailed` → enviado ao relatório final (seção 4.1)
+> `summary`         → enviado ao diagnostics-engine (diagnóstico)
+> `detailed`        → enviado ao relatório final (seção 4.1)
+> `detailed.pods_failing` → passado como input para log-collector e resource-auditor (ETAPA 2b)
