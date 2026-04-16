@@ -98,17 +98,19 @@ Usuário → claude "Faça troubleshoot do namespace X"
 
 ## Agentes (`agents/`)
 
+Todos os arquivos `.md` são mantidos no repositório. Legados servem como documentação do contrato de saída — úteis para entender a evolução do projeto.
+
 | Arquivo | Status | Função |
 |---------|--------|--------|
 | `env-validator.md` | ✅ Ativo | Valida conectividade com o cluster, nodes e namespace |
-| `pod-inspector.md` | ✅ Ativo | Inspeciona pods com falha, captura eventos e exit codes. Retorna `summary` + `detailed` |
+| `pod-inspector.md` | ✅ Ativo | Inspeciona pods com falha, captura eventos e exit codes. Retorna `summary` + `detailed`. Único dono dos eventos do namespace |
 | `log-collector.md` | ✅ Ativo | Coleta logs e stack traces dos pods com problema. Retorna `summary` + `detailed` |
 | `resource-auditor.md` | ✅ Ativo | Audita CPU/mem/PVC/HPA/nodes. Retorna `summary` + `detailed` |
 | `network-prober.md` | ✅ Ativo | Testa DNS, services, endpoints e ingress. Retorna `summary` + `detailed` |
 | `diagnostics-engine.md` | ✅ Ativo | Correlaciona summaries + histórico → identifica causa raiz |
 | `context-classifier.md` | ✅ Ativo | Triagem determinística P1/P2/P3 por regras explícitas |
 | `solution-advisor.md` | ✅ Ativo | Gera recomendações e comandos prontos baseados no triage |
-| `history-reader.md` | ⚠️ Legado | **Substituído por `tools/read-history.py`** — mantido como documentação do contrato de saída esperado |
+| `history-reader.md` | 📁 Legado | Substituído por `tools/read-history.py` (zero tokens). Mantido como documentação do contrato de saída |
 
 ---
 
@@ -116,14 +118,20 @@ Usuário → claude "Faça troubleshoot do namespace X"
 
 | Arquivo | Linguagem | Status | Função |
 |---------|-----------|--------|--------|
-| `kubectl-wrapper.sh` | Bash | ✅ Ativo | Wrapper seguro com guardrails, auditoria e menu de seleção de cluster |
-| `read-history.py` | Python | ✅ Ativo | **Substitui o agente `history-reader`** — lê e filtra memória local sem tokens |
+| `kubectl-wrapper.sh` | Bash | ✅ Ativo | Wrapper seguro com guardrails, auditoria, flag `--json` e menu de seleção via `--list-contexts` / `--use-context` |
+| `read-history.py` | Python | ✅ Ativo | Substitui `history-reader.md` — filtra histórico por namespace, estima duração, retorna `relevant_runbook_ids` |
 | `render-report.py` | Python | ✅ Ativo | Preenche o template de relatório e salva em `reports/markdown/` — zero tokens |
-| `discord-notify.py` | Python | ✅ Ativo | Envia embed Discord e salva payload em `reports/discord/` |
-| `update-runbook.py` | Python | ✅ Ativo | Persiste incidente em `memory/history.md` e cria runbooks novos |
-| `save-report.sh` | Bash | ⚠️ Legado | **Substituído por `render-report.py`** — mantido como fallback |
-| `discord-notify.sh` | Bash | ⚠️ Legado | **Substituído por `discord-notify.py`** — mantido como fallback |
-| `update-runbook.sh` | Bash | ⚠️ Legado | **Substituído por `update-runbook.py`** — mantido como fallback |
+| `discord-notify.py` | Python | ✅ Ativo | Constrói payload Discord e envia via `curl` (SSL + proxy nativos). Salva em `reports/discord/` |
+| `update-runbook.py` | Python | ✅ Ativo | Persiste incidente em `memory/history.md` (com `duration_minutes`) e cria runbooks novos |
+
+---
+
+## Configuração (`config/`)
+
+| Arquivo | Status | Função |
+|---------|--------|--------|
+| `clusters.conf` | ✅ Ativo | Declara grupos de clusters EKS e paths de kubeconfig. Gitignored — cada desenvolvedor mantém o seu |
+| `settings.yaml` | 📋 Referência | Documenta parâmetros do projeto. **Não é lido por nenhum script em runtime** — serve como spec de configuração |
 
 ---
 
@@ -170,31 +178,31 @@ k8s-troubleshoot-skill/
 │   ├── clusters.conf            # Clusters EKS declarados (não versionar)
 │   └── settings.yaml            # Configurações gerais
 ├── agents/
-│   ├── env-validator.md
-│   ├── pod-inspector.md         # summary + detailed
-│   ├── log-collector.md         # summary + detailed
-│   ├── resource-auditor.md      # summary + detailed
-│   ├── network-prober.md        # summary + detailed
-│   ├── diagnostics-engine.md    # recebe apenas summaries
-│   ├── context-classifier.md    # triagem P1/P2/P3
-│   ├── solution-advisor.md
-│   └── history-reader.md        # ⚠️ legado — substituído por read-history.py
+│   ├── env-validator.md         # ✅ ativo — ETAPA 1
+│   ├── pod-inspector.md         # ✅ ativo — ETAPA 2a (solo, dono dos eventos)
+│   ├── log-collector.md         # ✅ ativo — ETAPA 2b
+│   ├── resource-auditor.md      # ✅ ativo — ETAPA 2b
+│   ├── network-prober.md        # ✅ ativo — ETAPA 2b
+│   ├── diagnostics-engine.md    # ✅ ativo — ETAPA 3 (recebe apenas summaries)
+│   ├── context-classifier.md    # ✅ ativo — ETAPA 4 (triagem P1/P2/P3)
+│   ├── solution-advisor.md      # ✅ ativo — ETAPA 4
+│   └── history-reader.md        # 📁 legado — substituído por tools/read-history.py
 ├── tools/
-│   ├── kubectl-wrapper.sh       # ✅ ativo
-│   ├── read-history.py          # ✅ ativo (substitui history-reader)
-│   ├── render-report.py         # ✅ ativo (substitui save-report.sh)
-│   ├── discord-notify.py        # ✅ ativo
-│   ├── update-runbook.py        # ✅ ativo
-│   ├── save-report.sh           # ⚠️ legado
-│   ├── discord-notify.sh        # ⚠️ legado
-│   └── update-runbook.sh        # ⚠️ legado
+│   ├── kubectl-wrapper.sh       # ✅ ativo — guardrails, --json, --list-contexts/--use-context
+│   ├── read-history.py          # ✅ ativo — ETAPA 0.5 (zero tokens)
+│   ├── render-report.py         # ✅ ativo — ETAPA 5 (zero tokens)
+│   ├── discord-notify.py        # ✅ ativo — ETAPA 5 (curl como transporte)
+│   └── update-runbook.py        # ✅ ativo — ETAPA 6 (zero tokens)
+├── config/
+│   ├── clusters.conf            # ✅ ativo — grupos de clusters (gitignored, local)
+│   └── settings.yaml            # 📋 referência — não lido em runtime
 ├── reports/
-│   ├── template.md              # Template das 8 seções
+│   ├── template.md              # ✅ ativo — template das 9 seções
 │   ├── markdown/                # Relatórios gerados (YYYY-MM-DD-<namespace>.md)
 │   └── discord/                 # Embeds enviados (-sent.json) e falhados (-failed.json)
 └── memory/
-    ├── runbooks.md              # Catálogo RB-001…N (atualizado automaticamente)
-    └── history.md               # Histórico de incidentes por namespace
+    ├── runbooks.md              # ✅ ativo — catálogo RB-001…N (atualizado automaticamente)
+    └── history.md               # ✅ ativo — histórico de incidentes por namespace
 ```
 
 ---
