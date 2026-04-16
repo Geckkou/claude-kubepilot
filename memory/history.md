@@ -43,3 +43,12 @@ Atualizado automaticamente após cada execução com resolução confirmada.
 **Causa raiz:** Secret recriado com encoding incorreto novamente
 **Resolução aplicada:** Corrigido encoding no pipeline de CI antes de aplicar o secret
 **Relatório:** reports/markdown/2026-04-12-app-hes-dev.md
+
+## 2026-04-15 · app-gestora-dev · Misconfiguration
+**Cluster:** eks-produtos-verdes-desenv-root
+**Severidade:** P3
+**Confiança:** Alto
+**Causa raiz:** Chave GESTORA_CHAVE_CLIENTE ausente no Secret tradutor-gestora-secret
+**Resolução aplicada:** kubectl patch secret tradutor-gestora-secret -n app-gestora-dev --type=json para adicionar a chave ausente, seguido de kubectl rollout restart
+**Duração:** 11 min
+**Relatório:** reports/markdown/2026-04-15-app-gestora-dev.md

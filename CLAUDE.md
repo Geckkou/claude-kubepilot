@@ -210,32 +210,35 @@ Após receber o output do `context-classifier`, exiba ao usuário:
 
 ### ETAPA 5 — Outputs
 
-1. Monte o JSON consolidado e gere o relatório via script (zero tokens):
-```bash
-python3 tools/render-report.py '<JSON>'
-```
-O JSON deve conter todos os outputs das etapas anteriores:
+1. **Escreva o JSON consolidado em arquivo temporário** (evita quebra por caracteres de controle em logs):
+
+Use a ferramenta Write para criar `/tmp/k8s-report-<namespace>.json` com o JSON completo:
 ```json
 {
-  "namespace":      "<namespace>",
-  "cluster":        "<cluster>",
-  "kube_context":   "<contexto>",
-  "duration":       "<history_context.estimated_duration.label>",
-  "env_validator":  <output do env-validator>,
-  "pod_inspector":  <output completo com summary+detailed>,
-  "log_collector":  <output completo com summary+detailed>,
+  "namespace":        "<namespace>",
+  "cluster":          "<cluster>",
+  "kube_context":     "<contexto>",
+  "duration":         "<history_context.estimated_duration.label>",
+  "env_validator":    <output do env-validator>,
+  "pod_inspector":    <output completo com summary+detailed>,
+  "log_collector":    <output completo com summary+detailed>,
   "resource_auditor": <output completo com summary+detailed>,
-  "network_prober": <output completo com summary+detailed>,
-  "diagnostics":    <output do diagnostics-engine>,
-  "triage":         <output do context-classifier>,
-  "solution":       <output do solution-advisor>
+  "network_prober":   <output completo com summary+detailed>,
+  "diagnostics":      <output do diagnostics-engine>,
+  "triage":           <output do context-classifier>,
+  "solution":         <output do solution-advisor>
 }
+```
+
+2. **Gere o relatório passando o path do arquivo** (não inline):
+```bash
+python3 tools/render-report.py /tmp/k8s-report-<namespace>.json
 ```
 O script preenche o template, formata todas as seções e salva em `reports/markdown/`.
 
-2. Execute:
+3. **Envie a notificação Discord** passando o mesmo arquivo:
 ```bash
-python3 tools/discord-notify.py '<JSON do solution-advisor>'
+python3 tools/discord-notify.py /tmp/k8s-report-<namespace>.json
 ```
    - Payload enviado com sucesso → salvo em `reports/discord/YYYY-MM-DD-<namespace>-sent.json`
    - Falha no envio → salvo em `reports/discord/YYYY-MM-DD-<namespace>-failed.json`

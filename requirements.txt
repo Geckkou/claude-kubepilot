@@ -1,0 +1,8 @@
+# K8s Troubleshoot Skill — dependências Python
+#
+# O projeto usa apenas stdlib do Python 3.10+.
+# O transporte HTTP do discord-notify.py é feito via curl (já exigido
+# pelo kubectl-wrapper.sh), que resolve SSL e proxy nativamente em
+# macOS (Keychain) e Linux (/etc/ssl/certs + http_proxy) sem configuração extra.
+#
+# Nenhum pacote externo necessário.

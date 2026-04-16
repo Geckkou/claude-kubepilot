@@ -5,8 +5,12 @@ Preenche reports/template.md com os dados reais e salva em reports/markdown/.
 Substitui o preenchimento manual pelo orquestrador — zero tokens Claude.
 
 Uso:
-  python3 tools/render-report.py '<JSON>'
-  python3 tools/render-report.py -  (lê JSON do stdin)
+  python3 tools/render-report.py '<JSON>'          # JSON inline
+  python3 tools/render-report.py -                 # lê JSON do stdin
+  python3 tools/render-report.py /path/to/file.json  # lê de arquivo
+
+Recomendado quando o JSON contém logs com newlines:
+  python3 tools/render-report.py /tmp/k8s-report.json
 
 JSON de entrada esperado:
 {
@@ -325,12 +329,22 @@ def main() -> None:
         print("     python3 tools/render-report.py -  (lê stdin)", file=sys.stderr)
         sys.exit(1)
 
-    raw = sys.stdin.read() if sys.argv[1] == "-" else sys.argv[1]
+    arg = sys.argv[1]
+    if arg == "-":
+        raw = sys.stdin.read()
+    else:
+        # Se o argumento for um path de arquivo existente, lê o arquivo.
+        # Isso evita problemas com caracteres de controle em logs quando o
+        # JSON é passado inline na linha de comando.
+        p = Path(arg)
+        raw = p.read_text(encoding="utf-8") if p.exists() else arg
 
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
         print(f"render-report: JSON inválido — {e}", file=sys.stderr)
+        print("Dica: se o JSON contém logs com newlines, salve-o em um arquivo e passe o path:", file=sys.stderr)
+        print("  python3 tools/render-report.py /tmp/report.json", file=sys.stderr)
         sys.exit(1)
 
     content   = render(data)

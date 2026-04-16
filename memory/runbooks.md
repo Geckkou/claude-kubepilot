@@ -209,3 +209,25 @@ kubectl logs -n kube-system -l k8s-app=kube-dns --tail=50
 **Recomendação:**
 1. Reiniciar os pods CoreDNS: `kubectl rollout restart deployment coredns -n kube-system`
 2. Verificar ConfigMap do CoreDNS: `kubectl get configmap coredns -n kube-system -o yaml`
+
+---
+
+## RB-011 · Misconfiguration *(gerado automaticamente)*
+
+**Descrição:** Detectado em namespace `app-gestora-dev` em 2026-04-15.
+
+**Causa raiz identificada:**
+Chave GESTORA_CHAVE_CLIENTE ausente no Secret tradutor-gestora-secret
+
+**Diagnóstico sugerido:**
+```bash
+bash tools/kubectl-wrapper.sh describe pod <pod> -n app-gestora-dev
+bash tools/kubectl-wrapper.sh logs <pod> -n app-gestora-dev --previous --tail=100
+```
+
+**Resolução aplicada:**
+```bash
+kubectl patch secret tradutor-gestora-secret -n app-gestora-dev --type=json para adicionar a chave ausente, seguido de kubectl rollout restart
+```
+
+**Fonte:** gerado automaticamente pelo diagnostics-engine com base em incidente real.

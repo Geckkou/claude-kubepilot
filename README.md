@@ -29,7 +29,14 @@ claude "Faça troubleshoot do namespace <seu-namespace>"
 ```bash
 DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
 ```
-O `discord-notify.py` busca a URL em cascata: variável de ambiente → `.env` → `~/.zshrc` → `~/.zprofile`.
+O `discord-notify.py` busca a URL em cascata: **variável de ambiente → `.env` → `~/.zshrc` → `~/.zprofile`**.
+
+> ⚠️ **Conflito de URL (403/404 mesmo com `.env` correto):** a variável de ambiente da shell tem prioridade e pode estar com uma URL antiga. Verifique com:
+> ```bash
+> echo $DISCORD_WEBHOOK_URL   # se diferente do .env, é o problema
+> ```
+> Solução rápida: `env -u DISCORD_WEBHOOK_URL python3 tools/discord-notify.py ...`
+> Solução permanente: atualize `export DISCORD_WEBHOOK_URL=` no `~/.zshrc` com a URL nova e execute `source ~/.zshrc`.
 
 ### Clusters (`config/clusters.conf`)
 ```bash
@@ -236,7 +243,26 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 ## Requisitos
 
 - **Claude Code** (claude CLI)
-- **Python 3.9+** — apenas stdlib, sem dependências externas
+- **Python 3.10+** — apenas stdlib, sem dependências externas
 - **kubectl** configurado e acessível no PATH
 - **AWS CLI** com perfil SSO configurado para os clusters EKS
-- **curl** (usado pelo `kubectl-wrapper.sh`)
+- **curl** — usado pelo `kubectl-wrapper.sh` e pelo `discord-notify.py` como transporte HTTP
+
+> O `discord-notify.py` usa `curl` como transporte único para envio ao Discord. Isso resolve SSL e proxy automaticamente em macOS (Keychain nativo) e Linux (`/etc/ssl/certs` + variáveis `http_proxy`) sem nenhuma dependência Python extra.
+
+---
+
+### ⚠️ macOS + certificados corporativos (Zscaler, Cisco Umbrella, proxies SSL)
+
+Se sua empresa usa inspeção SSL (proxy transparente) e o `curl` falhar com erro de certificado:
+```
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+```
+
+O certificado raiz corporativo precisa estar instalado no **Keychain do macOS**. Contate o time de infra/segurança para obtê-lo e instale via:
+```bash
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <cert-raiz>.pem
+```
+Após instalado, o `curl` — e qualquer outro cliente que use o Keychain — passa a reconhecê-lo automaticamente.
+
+Após instalado no Keychain, o `truststore` o detecta automaticamente sem nenhuma mudança no código.
