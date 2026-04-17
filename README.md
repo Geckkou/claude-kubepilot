@@ -1,6 +1,6 @@
 # K8s Troubleshoot Skill
 
-Automação de troubleshooting para clusters **EKS (AWS)** usando Claude Code com arquitetura de subagentes. Investiga problemas de forma autônoma, coleta dados em paralelo, classifica severidade com critérios determinísticos, gera relatório Markdown e notifica o Discord.
+Automação de troubleshooting para clusters **EKS (AWS)** usando Claude Code com arquitetura de subagentes. Investiga problemas de forma autônoma, coleta dados em paralelo, classifica severidade com critérios determinísticos, gera relatório Markdown e notifica o Discord. Cada investigação alimenta uma memória persistente que acelera diagnósticos futuros.
 
 ---
 
@@ -8,7 +8,8 @@ Automação de troubleshooting para clusters **EKS (AWS)** usando Claude Code co
 
 ```bash
 # 1. Clone e entre no projeto
-cd "/Users/alexandreasr/Documents/Claude Skills/k8s-troubleshoot-skill"
+git clone https://github.com/seu-usuario/k8s-troubleshoot-skill.git
+cd k8s-troubleshoot-skill
 
 # 2. Configure as credenciais
 cp .env.example .env
@@ -20,6 +21,33 @@ cp .env.example .env
 # 4. Rode
 claude "Faça troubleshoot do namespace <seu-namespace>"
 ```
+
+> `ANTHROPIC_API_KEY` não é necessária — o Claude Code gerencia internamente.
+
+---
+
+## Ambiente
+
+| Item | Valor |
+|------|-------|
+| Execução | Claude Code — local (macOS / Linux) |
+| Cluster | EKS (AWS) — Node Groups EC2, sem Fargate |
+| kubectl | kubeconfig local, seleção interativa por execução |
+| Auto-remediation | Desativada — somente recomendações |
+| Relatórios | `reports/markdown/` — Markdown por investigação |
+| Discord | `reports/discord/` — embeds enviados e falhados |
+
+---
+
+## Como usar
+
+```bash
+claude "Faça troubleshoot do namespace <seu-namespace>"
+claude "Investigue os pods com problema no namespace <seu-namespace>"
+claude "O deployment <nome-do-deployment> está com CrashLoopBackOff no namespace <seu-namespace>"
+```
+
+O skill conduz todas as etapas automaticamente. A única interação necessária é escolher o cluster no menu inicial.
 
 ---
 
@@ -42,8 +70,8 @@ O `discord-notify.py` busca a URL em cascata: **variável de ambiente → `.env`
 ```bash
 CLUSTER_GROUPS=(
   "Nome amigável|/caminho/absoluto/para/pasta/kubeconfig"
-  "EKS Produtos Verdes (desenv/prod)|/Users/you/kubeconfig/cpq"
-  "EKS GOVC (des/prod)|/Users/you/kubeconfig/govc"
+  "EKS Cluster A (desenv/prod)|/home/user/.kube/cluster-a"
+  "EKS Cluster B (des/prod)|/home/user/.kube/cluster-b"
 )
 ```
 Cada pasta pode conter múltiplos arquivos kubeconfig. O menu de seleção agrupa por cluster. Para adicionar um novo cluster, basta inserir uma linha — nenhum outro arquivo precisa ser alterado.
@@ -59,11 +87,13 @@ Cada pasta pode conter múltiplos arquivos kubeconfig. O menu de seleção agrup
 ```
 Usuário → claude "Faça troubleshoot do namespace X"
 │
-├─ ETAPA 0    kubectl-wrapper.sh --select-context   (menu interativo)
+├─ ETAPA 0    kubectl-wrapper.sh --list-contexts   (lista contextos em JSON)
+│             └─ Usuário escolhe o número no chat
+│             kubectl-wrapper.sh --use-context <N>  (aplica e valida)
 │
 ├─ ETAPA 0.5  read-history.py <namespace>           (script local, zero tokens)
 │             └─ lê memory/history.md e runbooks.md
-│             └─ retorna histórico filtrado + padrões recorrentes
+│             └─ retorna histórico filtrado + padrões recorrentes + estimativa de duração
 │
 ├─ ETAPA 1    env-validator          (agente Claude)
 │             └─ valida cluster, nodes, namespace
@@ -87,10 +117,10 @@ Usuário → claude "Faça troubleshoot do namespace X"
 │             └─ preenche template com os detaileds + outputs dos agentes
 │             └─ salva em reports/markdown/YYYY-MM-DD-<namespace>.md
 │             discord-notify.py      (script local)
-│             └─ envia embed e salva payload em reports/discord/
+│             └─ envia embed via curl e salva payload em reports/discord/
 │
 └─ ETAPA 6    update-runbook.py      (script local, zero tokens)
-              └─ persiste incidente em memory/history.md
+              └─ persiste incidente em memory/history.md (com duration_minutes)
               └─ cria runbook novo se padrão for inédito
 ```
 
@@ -119,7 +149,7 @@ Todos os arquivos `.md` são mantidos no repositório. Legados servem como docum
 | Arquivo | Linguagem | Status | Função |
 |---------|-----------|--------|--------|
 | `kubectl-wrapper.sh` | Bash | ✅ Ativo | Wrapper seguro com guardrails, auditoria, flag `--json` e menu de seleção via `--list-contexts` / `--use-context` |
-| `read-history.py` | Python | ✅ Ativo | Substitui `history-reader.md` — filtra histórico por namespace, estima duração, retorna `relevant_runbook_ids` |
+| `read-history.py` | Python | ✅ Ativo | Filtra histórico por namespace, estima duração por média ponderada, retorna `relevant_runbook_ids` |
 | `render-report.py` | Python | ✅ Ativo | Preenche o template de relatório e salva em `reports/markdown/` — zero tokens |
 | `discord-notify.py` | Python | ✅ Ativo | Constrói payload Discord e envia via `curl` (SSL + proxy nativos). Salva em `reports/discord/` |
 | `update-runbook.py` | Python | ✅ Ativo | Persiste incidente em `memory/history.md` (com `duration_minutes`) e cria runbooks novos |
@@ -155,13 +185,16 @@ Detecção de ambiente pelo nome do namespace:
 ## Memória e aprendizado
 
 A cada investigação concluída o `update-runbook.py`:
-1. Registra o incidente em `memory/history.md`
+1. Registra o incidente em `memory/history.md` (com namespace, padrão, causa raiz, resolução e duração real)
 2. Se o padrão for inédito, cria automaticamente um `RB-XXX` em `memory/runbooks.md`
 
 Na próxima investigação do mesmo namespace, o `read-history.py`:
-- Filtra os incidentes anteriores por namespace
+- Filtra os incidentes anteriores por namespace (cap de 10 mais recentes)
 - Detecta padrões recorrentes (`Counter`)
+- Retorna `relevant_runbook_ids` pré-filtrados e estimativa de duração por média ponderada
 - Injeta o contexto no `diagnostics-engine`, que eleva a confiança em +15% quando o padrão se repete
+
+> `memory/history.md` e `memory/runbooks.md` estão no `.gitignore` — contêm dados de ambiente (namespaces, clusters, causas raiz) que são específicos de cada instalação. A pasta `memory/` é mantida no repositório via `.gitkeep` para preservar a estrutura após o clone.
 
 ---
 
@@ -171,7 +204,6 @@ Na próxima investigação do mesmo namespace, o `read-history.py`:
 k8s-troubleshoot-skill/
 ├── CLAUDE.md                    # Orquestrador — instruções para o Claude Code
 ├── README.md                    # Este arquivo
-├── PROJECT.md                   # Visão técnica detalhada e histórico de decisões
 ├── .env                         # Credenciais locais (não versionar)
 ├── .env.example                 # Modelo de variáveis
 ├── config/
@@ -193,16 +225,14 @@ k8s-troubleshoot-skill/
 │   ├── render-report.py         # ✅ ativo — ETAPA 5 (zero tokens)
 │   ├── discord-notify.py        # ✅ ativo — ETAPA 5 (curl como transporte)
 │   └── update-runbook.py        # ✅ ativo — ETAPA 6 (zero tokens)
-├── config/
-│   ├── clusters.conf            # ✅ ativo — grupos de clusters (gitignored, local)
-│   └── settings.yaml            # 📋 referência — não lido em runtime
 ├── reports/
 │   ├── template.md              # ✅ ativo — template das 9 seções
 │   ├── markdown/                # Relatórios gerados (YYYY-MM-DD-<namespace>.md)
 │   └── discord/                 # Embeds enviados (-sent.json) e falhados (-failed.json)
 └── memory/
-    ├── runbooks.md              # ✅ ativo — catálogo RB-001…N (atualizado automaticamente)
-    └── history.md               # ✅ ativo — histórico de incidentes por namespace
+    ├── .gitkeep                 # mantém a pasta no repo — conteúdo é gitignored
+    ├── runbooks.md              # 🔒 gitignored — catálogo RB-001…N (local, gerado automaticamente)
+    └── history.md               # 🔒 gitignored — histórico de incidentes por namespace (local)
 ```
 
 ---
@@ -217,7 +247,7 @@ scale   rollout undo  rollout restart
 drain   cordon  taint  exec
 ```
 
-Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e incluído na seção 8 do relatório.
+Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e incluído na seção 9 do relatório.
 
 ---
 
@@ -232,19 +262,10 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 | OT-05 | Coleta de ConfigMaps/Secrets removida do resource-auditor (dados não usados no diagnóstico) | ~0.5K/execução |
 | OT-06 | `get events` deduplicado: pod-inspector é único dono; network-prober filtra `namespace_events` recebido. CoreDNS via label selector (sem grep em shell) | ~1K/execução |
 | OT-07 | `kubectl-wrapper.sh --json <cmd>`: saída estruturada `{status, exit_code, command, output}` — detecção de falha sem parsear stderr | — |
-| OT-11 | Todos os agentes usam flag `--json`; erros populam `command_errors[]` no output; `render-report.py` consolida e exibe na seção 8 do relatório | — |
+| OT-08 | Duration estimate: `read-history.py` retorna `estimated_duration` com média ponderada do histórico (recentes pesam mais) ou fallback por tabela de padrões. `update-runbook.py` persiste `duration_minutes` real | — |
+| OT-09 | Remoção dos scripts bash legados (`discord-notify.sh`, `update-runbook.sh`, `save-report.sh`) | — |
 | OT-10 | `read-history.py`: cap de `MAX_INCIDENTS=10` mais recentes + `relevant_runbook_ids` filtra runbooks pelo padrão do namespace. `diagnostics-engine` usa IDs pré-filtrados como hint rápido | ~1–3K/execução |
-| OT-08 | Duration estimate: `read-history.py` retorna `estimated_duration` com média ponderada do histórico (recentes pesam mais) ou fallback por tabela de padrões. `update-runbook.py` persiste `duration_minutes` real. `CLAUDE.md` exibe estimativa na ETAPA 0.5 e alimenta o loop com dado real | — |
-
-**Pendentes (backlog):**
-- ~~OT-04: Consolidar kubectl duplicado~~ → **implementado** (ETAPA 2a+2b)
-- ~~OT-05: Remover ConfigMaps/Secrets do resource-auditor~~ → **implementado**
-- ~~OT-06: Deduplicar events entre pod-inspector e network-prober~~ → **implementado**
-- ~~OT-07: kubectl-wrapper retornar JSON estruturado~~ → **implementado** (flag `--json`)
-- ~~OT-11: Validação estruturada de saída dos comandos kubectl~~ → **implementado** (`--json` + `command_errors[]`)
-- ~~OT-10: Pré-filtrar histórico por namespace antes de enviar ao diagnostics-engine~~ → **implementado** (cap MAX_INCIDENTS + `relevant_runbook_ids`)
-- ~~OT-08: Duration estimate baseado em histórico real~~ → **implementado** (média ponderada + fallback por padrão + duração real persistida)
-- OT-09: Remover scripts bash legados (aguardando confirmação)
+| OT-11 | Todos os agentes usam flag `--json`; erros populam `command_errors[]` no output; `render-report.py` consolida e exibe na seção 8 do relatório | — |
 
 ---
 
@@ -272,5 +293,3 @@ O certificado raiz corporativo precisa estar instalado no **Keychain do macOS**.
 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <cert-raiz>.pem
 ```
 Após instalado, o `curl` — e qualquer outro cliente que use o Keychain — passa a reconhecê-lo automaticamente.
-
-Após instalado no Keychain, o `truststore` o detecta automaticamente sem nenhuma mudança no código.

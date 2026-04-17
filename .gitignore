@@ -5,6 +5,14 @@
 config/clusters.conf
 
 # =============================================================================
+# Memória persistente — contém dados de ambiente (namespaces, clusters,
+# causas raiz de incidentes). Cada desenvolvedor mantém o seu localmente.
+# A pasta memory/ é trackeada via .gitkeep para preservar a estrutura.
+# =============================================================================
+memory/history.md
+memory/runbooks.md
+
+# =============================================================================
 # Claude Code — configuração local da sessão
 # =============================================================================
 .claude/settings.local.json
