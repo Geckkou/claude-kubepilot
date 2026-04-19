@@ -1,24 +1,42 @@
-# K8s Troubleshoot Skill
+# claude-ekspilot
 
-Automação de troubleshooting para clusters **EKS (AWS)** usando Claude Code com arquitetura de subagentes. Investiga problemas de forma autônoma, coleta dados em paralelo, classifica severidade com critérios determinísticos, gera relatório Markdown e notifica o Discord. Cada investigação alimenta uma memória persistente que acelera diagnósticos futuros.
+Agente autônomo de troubleshooting para clusters **EKS (AWS)** construído com Claude Code. Investiga problemas de forma autônoma via subagentes especializados, coleta dados em paralelo, classifica severidade com critérios determinísticos, gera relatório Markdown e notifica o Discord. Cada investigação alimenta uma memória persistente que acelera diagnósticos futuros.
 
 ---
 
 ## Início rápido
 
-```bash
-# 1. Clone e entre no projeto
-git clone https://github.com/seu-usuario/k8s-troubleshoot-skill.git
-cd k8s-troubleshoot-skill
+### Instalação como skill global (recomendado)
 
-# 2. Configure as credenciais
-cp .env.example .env
+Clone uma vez e copie para o diretório de skills do Claude Code.
+O comando `/ekspilot` fica disponível em **qualquer diretório** a partir daí.
+
+```bash
+# 1. Clone o repositório
+git clone https://github.com/Geckkou/claude-ekspilot.git
+
+# 2. Instale como skill global
+cp -r claude-ekspilot ~/.claude/skills/ekspilot
+
+# 3. Configure as credenciais
+cp ~/.claude/skills/ekspilot/.env.example ~/.claude/skills/ekspilot/.env
 # edite .env e adicione DISCORD_WEBHOOK_URL
 
-# 3. Declare os clusters em config/clusters.conf
+# 4. Declare seus clusters
+# edite ~/.claude/skills/ekspilot/config/clusters.conf
 # (veja a seção Configuração abaixo)
 
-# 4. Rode
+# 5. Use de qualquer diretório
+/ekspilot <seu-namespace>
+```
+
+### Modo projeto (sem instalação global)
+
+```bash
+git clone https://github.com/Geckkou/claude-ekspilot.git
+cd claude-ekspilot
+cp .env.example .env        # configure o webhook
+# edite config/clusters.conf
 claude "Faça troubleshoot do namespace <seu-namespace>"
 ```
 
@@ -201,8 +219,9 @@ Na próxima investigação do mesmo namespace, o `read-history.py`:
 ## Estrutura de arquivos
 
 ```
-k8s-troubleshoot-skill/
-├── CLAUDE.md                    # Orquestrador — instruções para o Claude Code
+claude-ekspilot/               ← copiado inteiro para ~/.claude/skills/ekspilot/
+├── SKILL.md                     # Entrypoint global da skill (/ekspilot <namespace>)
+├── CLAUDE.md                    # Orquestrador — modo projeto (claude "..." na pasta)
 ├── README.md                    # Este arquivo
 ├── .env                         # Credenciais locais (não versionar)
 ├── .env.example                 # Modelo de variáveis
@@ -266,6 +285,37 @@ Todo comando executado é registrado em `/tmp/k8s-skill-audit-YYYYMMDD.log` e in
 | OT-09 | Remoção dos scripts bash legados (`discord-notify.sh`, `update-runbook.sh`, `save-report.sh`) | — |
 | OT-10 | `read-history.py`: cap de `MAX_INCIDENTS=10` mais recentes + `relevant_runbook_ids` filtra runbooks pelo padrão do namespace. `diagnostics-engine` usa IDs pré-filtrados como hint rápido | ~1–3K/execução |
 | OT-11 | Todos os agentes usam flag `--json`; erros populam `command_errors[]` no output; `render-report.py` consolida e exibe na seção 8 do relatório | — |
+
+---
+
+## Desenvolvimento
+
+Para contribuir ou modificar a skill, use um **symlink** em vez de `cp -r`. Assim qualquer edição no repositório é refletida imediatamente no comando `/ekspilot` — sem precisar copiar nada.
+
+```bash
+# 1. Clone o repositório em qualquer lugar
+git clone https://github.com/Geckkou/claude-ekspilot.git ~/projetos/claude-ekspilot
+
+# 2. Crie o symlink para ~/.claude/skills/
+ln -s ~/projetos/claude-ekspilot ~/.claude/skills/ekspilot
+
+# 3. Configure localmente
+cp ~/projetos/claude-ekspilot/.env.example ~/projetos/claude-ekspilot/.env
+# edite .env e config/clusters.conf
+```
+
+**Fluxo:**
+```
+edita em ~/projetos/claude-ekspilot/   ← git, branches, commits normais
+              ↓ symlink (automático)
+~/.claude/skills/ekspilot/             ← skill ativa no Claude Code
+              ↓ testa com
+/ekspilot <namespace>                  ← valida imediatamente
+              ↓
+git commit + push                      ← versiona quando validado
+```
+
+> **Branches:** use `develop` para trabalho em andamento e `staging` para versão estável.
 
 ---
 
