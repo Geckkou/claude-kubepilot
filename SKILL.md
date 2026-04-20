@@ -5,7 +5,6 @@ description: >
   problemas via subagentes especializados, classifica severidade (P1/P2/P3),
   gera relatório Markdown e notifica o Discord.
   Uso: /ekspilot <namespace>
-allowed-tools: Bash, Read, Write, Agent
 ---
 
 # claude-ekspilot — Orchestrator

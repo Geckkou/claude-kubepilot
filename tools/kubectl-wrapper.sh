@@ -19,6 +19,11 @@ fi
 
 source "$CLUSTERS_CONF"
 
+# Carrega contexto salvo por --use-context (se KUBECONFIG não estiver já definido)
+if [ -z "${KUBECONFIG:-}" ] && [ -f /tmp/k8s-skill-context.sh ]; then
+  source /tmp/k8s-skill-context.sh
+fi
+
 BLOCKED_COMMANDS=("delete" "apply" "edit" "patch" "replace" "create"
                   "scale" "rollout undo" "rollout restart" "drain"
                   "cordon" "taint" "exec")
