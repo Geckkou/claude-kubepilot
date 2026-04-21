@@ -144,7 +144,7 @@ Usuário → claude "Faça troubleshoot do namespace X"
 
 ---
 
-## Agentes (`agents/`)
+## Agentes (`.claude/agents/`)
 
 Todos os arquivos `.md` são mantidos no repositório. Legados servem como documentação do contrato de saída — úteis para entender a evolução do projeto.
 
@@ -228,16 +228,17 @@ claude-ekspilot/               ← copiado inteiro para ~/.claude/skills/ekspilo
 ├── config/
 │   ├── clusters.conf            # Clusters EKS declarados (não versionar)
 │   └── settings.yaml            # Configurações gerais
-├── agents/
-│   ├── env-validator.md         # ✅ ativo — ETAPA 1
-│   ├── pod-inspector.md         # ✅ ativo — ETAPA 2a (solo, dono dos eventos)
-│   ├── log-collector.md         # ✅ ativo — ETAPA 2b
-│   ├── resource-auditor.md      # ✅ ativo — ETAPA 2b
-│   ├── network-prober.md        # ✅ ativo — ETAPA 2b
-│   ├── diagnostics-engine.md    # ✅ ativo — ETAPA 3 (recebe apenas summaries)
-│   ├── context-classifier.md    # ✅ ativo — ETAPA 4 (triagem P1/P2/P3)
-│   ├── solution-advisor.md      # ✅ ativo — ETAPA 4
-│   └── history-reader.md        # 📁 legado — substituído por tools/read-history.py
+├── .claude/
+│   └── agents/                  # Subagentes descobertos automaticamente pelo Claude Code
+│       ├── env-validator.md         # ✅ ativo — ETAPA 1
+│       ├── pod-inspector.md         # ✅ ativo — ETAPA 2a (solo, dono dos eventos)
+│       ├── log-collector.md         # ✅ ativo — ETAPA 2b
+│       ├── resource-auditor.md      # ✅ ativo — ETAPA 2b
+│       ├── network-prober.md        # ✅ ativo — ETAPA 2b
+│       ├── diagnostics-engine.md    # ✅ ativo — ETAPA 3 (recebe apenas summaries)
+│       ├── context-classifier.md    # ✅ ativo — ETAPA 4 (triagem P1/P2/P3)
+│       ├── solution-advisor.md      # ✅ ativo — ETAPA 4
+│       └── history-reader.md        # 📁 legado — substituído por tools/read-history.py
 ├── tools/
 │   ├── kubectl-wrapper.sh       # ✅ ativo — guardrails, --json, --list-contexts/--use-context
 │   ├── read-history.py          # ✅ ativo — ETAPA 0.5 (zero tokens)

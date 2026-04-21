@@ -102,7 +102,7 @@ Padrão mais comum: <pattern>. Investigando com contexto histórico.
 
 ```
 Task: env-validator
-File: ${CLAUDE_SKILL_DIR}/agents/env-validator.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/env-validator.md
 Input: { "context": "<contexto selecionado>", "namespace": "$ARGUMENTS" }
 ```
 
@@ -114,7 +114,7 @@ Input: { "context": "<contexto selecionado>", "namespace": "$ARGUMENTS" }
 
 ```
 Task: pod-inspector
-File: ${CLAUDE_SKILL_DIR}/agents/pod-inspector.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/pod-inspector.md
 Input: { "namespace": "$ARGUMENTS", "context": "<ctx>" }
 ```
 
@@ -128,7 +128,7 @@ Aguarde finalizar antes de iniciar a ETAPA 2b.
 
 ```
 Task: log-collector
-File: ${CLAUDE_SKILL_DIR}/agents/log-collector.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/log-collector.md
 Input: {
   "namespace":    "$ARGUMENTS",
   "context":      "<ctx>",
@@ -136,7 +136,7 @@ Input: {
 }
 
 Task: resource-auditor
-File: ${CLAUDE_SKILL_DIR}/agents/resource-auditor.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/resource-auditor.md
 Input: {
   "namespace":        "$ARGUMENTS",
   "context":          "<ctx>",
@@ -144,7 +144,7 @@ Input: {
 }
 
 Task: network-prober
-File: ${CLAUDE_SKILL_DIR}/agents/network-prober.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/network-prober.md
 Input: {
   "namespace":        "$ARGUMENTS",
   "context":          "<ctx>",
@@ -160,7 +160,7 @@ Envie **apenas os summaries** ao diagnostics-engine:
 
 ```
 Task: diagnostics-engine
-File: ${CLAUDE_SKILL_DIR}/agents/diagnostics-engine.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/diagnostics-engine.md
 Input: {
   "pod_summary":      <pod-inspector.summary>,
   "log_summary":      <log-collector.summary>,
@@ -176,7 +176,7 @@ Input: {
 
 ```
 Task: context-classifier
-File: ${CLAUDE_SKILL_DIR}/agents/context-classifier.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/context-classifier.md
 Input: {
   "diagnosis":      <output do diagnostics-engine>,
   "pod_inspector":  <output do pod-inspector>,
@@ -189,7 +189,7 @@ Aguarde o context-classifier. Depois dispare o solution-advisor:
 
 ```
 Task: solution-advisor
-File: ${CLAUDE_SKILL_DIR}/agents/solution-advisor.md
+File: ${CLAUDE_SKILL_DIR}/.claude/agents/solution-advisor.md
 Input: {
   "diagnosis": <output do diagnostics-engine>,
   "triage":    <output do context-classifier>
