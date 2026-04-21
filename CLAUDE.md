@@ -98,7 +98,7 @@ Padrão mais comum: <pattern>. Investigando com contexto histórico.
 
 ```
 Task: env-validator
-File: agents/env-validator.md
+File: .claude/agents/env-validator.md
 Input: { "context": "<contexto selecionado>", "namespace": "<namespace alvo>" }
 ```
 
@@ -110,7 +110,7 @@ Input: { "context": "<contexto selecionado>", "namespace": "<namespace alvo>" }
 
 ```
 Task: pod-inspector
-File: agents/pod-inspector.md
+File: .claude/agents/pod-inspector.md
 Input: { "namespace": "<ns>", "context": "<ctx>" }
 ```
 
@@ -125,7 +125,7 @@ Seu output elimina chamadas kubectl duplicadas nos agentes seguintes:
 
 ```
 Task: log-collector
-File: agents/log-collector.md
+File: .claude/agents/log-collector.md
 Input: {
   "namespace":    "<ns>",
   "context":      "<ctx>",
@@ -133,7 +133,7 @@ Input: {
 }
 
 Task: resource-auditor
-File: agents/resource-auditor.md
+File: .claude/agents/resource-auditor.md
 Input: {
   "namespace":       "<ns>",
   "context":         "<ctx>",
@@ -141,7 +141,7 @@ Input: {
 }
 
 Task: network-prober
-File: agents/network-prober.md
+File: .claude/agents/network-prober.md
 Input: {
   "namespace":        "<ns>",
   "context":          "<ctx>",
@@ -161,7 +161,7 @@ reservados para o relatório na ETAPA 5.
 
 ```
 Task: diagnostics-engine
-File: agents/diagnostics-engine.md
+File: .claude/agents/diagnostics-engine.md
 Input: {
   "pod_summary":      <pod-inspector.summary>,
   "log_summary":      <log-collector.summary>,
@@ -179,7 +179,7 @@ Dispare os dois agentes ao mesmo tempo:
 
 ```
 Task: context-classifier
-File: agents/context-classifier.md
+File: .claude/agents/context-classifier.md
 Input: {
   "diagnosis":      <output do diagnostics-engine>,
   "pod_inspector":  <output do pod-inspector>,
@@ -188,7 +188,7 @@ Input: {
 }
 
 Task: solution-advisor
-File: agents/solution-advisor.md
+File: .claude/agents/solution-advisor.md
 Input: {
   "diagnosis": <output do diagnostics-engine>,
   "triage":    <output do context-classifier>

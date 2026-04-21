@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash *)",
+      "Bash(python3 *)",
+      "Read(*)",
+      "Write(/tmp/k8s-report-*)",
+      "Write(reports/*)"
+    ]
+  }
+}
