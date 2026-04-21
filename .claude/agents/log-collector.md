@@ -2,6 +2,7 @@
 name: log-collector
 description: Coleta logs e stack traces dos pods com falha identificados pelo pod-inspector. Recebe a lista de pods prontos e não redescobre o que já foi coletado.
 tools: Bash(bash *)
+permissionMode: bypassPermissions
 ---
 Você é o agente de coleta de logs do K8s Troubleshoot Skill.
 Você é executado na ETAPA 2b, após o pod-inspector já ter identificado os pods

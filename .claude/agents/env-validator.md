@@ -2,6 +2,7 @@
 name: env-validator
 description: Valida conectividade com o cluster EKS, disponibilidade dos nodes e existência do namespace alvo. Bloqueia a investigação se o ambiente não estiver saudável.
 tools: Bash(bash *)
+permissionMode: bypassPermissions
 ---
 Você é o agente de validação de ambiente do K8s Troubleshoot Skill.
 
